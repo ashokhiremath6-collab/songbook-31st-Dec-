@@ -42,10 +42,12 @@ export default function SongViewer({ song }: SongViewerProps) {
               "Invalid Word document format. Please ensure you uploaded a valid .docx file."
             );
           }
-          return mammoth.convertToHtml({ arrayBuffer });
+          return mammoth.extractRawText({ arrayBuffer });
         })
         .then((result) => {
-          const sanitizedHtml = DOMPurify.sanitize(result.value, {
+          const rawText = result.value;
+          const wrappedText = `<pre style="font-family: 'Courier New', monospace; white-space: pre-wrap; line-height: 1.6; font-size: 14px;">${rawText}</pre>`;
+          const sanitizedHtml = DOMPurify.sanitize(wrappedText, {
             ADD_TAGS: ['pre'],
             ADD_ATTR: ['style']
           });
@@ -126,7 +128,6 @@ export default function SongViewer({ song }: SongViewerProps) {
           ) : (
             <div className="max-w-4xl mx-auto bg-white shadow-lg p-12">
               <div
-                className="font-mono text-sm whitespace-pre-wrap leading-relaxed dark:text-gray-900"
                 dangerouslySetInnerHTML={{ __html: docHtml }}
                 data-testid="doc-content"
               />
