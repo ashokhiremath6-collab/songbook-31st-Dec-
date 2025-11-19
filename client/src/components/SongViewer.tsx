@@ -84,6 +84,21 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   if (song.fileType === "docx") {
     return (
       <div className="flex flex-col h-full">
+        {/* Audio player - shown at top if backing track exists */}
+        {song.audioFileUrl && (
+          <div className="px-6 py-3 border-b border-border bg-muted/30">
+            <audio 
+              controls 
+              className="w-full" 
+              data-testid="audio-player"
+              preload="metadata"
+            >
+              <source src={song.audioFileUrl} type={`audio/${song.audioFileType || 'mpeg'}`} />
+              Your browser does not support the audio element.
+            </audio>
+          </div>
+        )}
+
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
           <div className="flex items-center gap-3">
             {/* Back button - only visible on mobile */}
@@ -192,6 +207,21 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
 
   return (
     <div className="flex flex-col h-full">
+      {/* Audio player - shown at top if backing track exists */}
+      {song.audioFileUrl && (
+        <div className="px-6 py-3 border-b border-border bg-muted/30">
+          <audio 
+            controls 
+            className="w-full" 
+            data-testid="audio-player"
+            preload="metadata"
+          >
+            <source src={song.audioFileUrl} type={`audio/${song.audioFileType || 'mpeg'}`} />
+            Your browser does not support the audio element.
+          </audio>
+        </div>
+      )}
+
       <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
         <div className="flex items-center gap-3">
           {/* Back button - only visible on mobile */}

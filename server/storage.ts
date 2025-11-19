@@ -30,7 +30,10 @@ export class MemStorage implements IStorage {
     const song: Song = { 
       ...insertSong, 
       id,
-      isFavorite: insertSong.isFavorite ?? false 
+      isFavorite: insertSong.isFavorite ?? false,
+      audioFileName: insertSong.audioFileName ?? null,
+      audioFileUrl: insertSong.audioFileUrl ?? null,
+      audioFileType: insertSong.audioFileType ?? null,
     };
     this.songs.set(id, song);
     return song;
