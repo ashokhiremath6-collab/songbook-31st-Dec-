@@ -40,7 +40,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   useEffect(() => {
     const calculateOptimalSize = () => {
       if (autoFit && docText && contentRef.current) {
-        const containerWidth = contentRef.current.offsetWidth - 32;
+        const containerWidth = contentRef.current.offsetWidth - 64;
         
         // Find the longest line in the document
         const lines = docText.split('\n');
@@ -49,7 +49,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
         // Calculate font size to fit the longest line
         const charWidth = 0.6;
         const calculatedSize = Math.floor(containerWidth / (longestLineLength * charWidth));
-        const optimalSize = Math.max(12, Math.min(calculatedSize, 28));
+        const optimalSize = Math.max(16, Math.min(calculatedSize, 28));
         
         setTextSize(optimalSize);
       }
