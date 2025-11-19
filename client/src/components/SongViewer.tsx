@@ -46,10 +46,11 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
         const lines = docText.split('\n');
         const longestLineLength = Math.max(...lines.map(line => line.length));
         
-        // Calculate font size to fit the longest line
+        // Calculate font size to fit the longest line without horizontal scrolling
         const charWidth = 0.6;
         const calculatedSize = Math.floor(containerWidth / (longestLineLength * charWidth));
-        const optimalSize = Math.max(16, Math.min(calculatedSize, 28));
+        // Allow font to go smaller to avoid horizontal scrolling
+        const optimalSize = Math.max(10, Math.min(calculatedSize, 28));
         
         setTextSize(optimalSize);
       }
@@ -174,9 +175,9 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               variant="outline"
               onClick={() => {
                 setAutoFit(false);
-                setTextSize((prev) => Math.max(prev - 2, 12));
+                setTextSize((prev) => Math.max(prev - 2, 10));
               }}
-              disabled={textSize <= 12}
+              disabled={textSize <= 10}
               data-testid="button-text-smaller"
               title="Smaller text"
             >
