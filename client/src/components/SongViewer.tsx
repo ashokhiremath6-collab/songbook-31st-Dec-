@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -33,6 +33,24 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   const [docText, setDocText] = useState<string>("");
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
   const [docError, setDocError] = useState<string>("");
+  const [textSize, setTextSize] = useState<number>(12);
+  const [autoFit, setAutoFit] = useState<boolean>(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (autoFit && docText && contentRef.current) {
+      const lines = docText.split('\n');
+      const maxLineLength = Math.max(...lines.map(line => line.length));
+      
+      const containerWidth = contentRef.current.offsetWidth - 64;
+      
+      const charWidth = 0.6;
+      const calculatedSize = Math.floor(containerWidth / (maxLineLength * charWidth));
+      const optimalSize = Math.max(8, Math.min(calculatedSize, 16));
+      
+      setTextSize(optimalSize);
+    }
+  }, [docText, autoFit]);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -121,6 +139,42 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
           <div className="flex items-center gap-2">
             <Button
               size="icon"
+              variant={autoFit ? "default" : "outline"}
+              onClick={() => setAutoFit(!autoFit)}
+              data-testid="button-auto-fit"
+              title={autoFit ? "Auto-fit enabled" : "Enable auto-fit"}
+            >
+              <Maximize className="h-4 w-4" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => {
+                setAutoFit(false);
+                setTextSize((prev) => Math.max(prev - 2, 8));
+              }}
+              disabled={textSize <= 8}
+              data-testid="button-text-smaller"
+              title="Smaller text"
+            >
+              <Type className="h-3 w-3" />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => {
+                setAutoFit(false);
+                setTextSize((prev) => Math.min(prev + 2, 24));
+              }}
+              disabled={textSize >= 24}
+              data-testid="button-text-larger"
+              title="Larger text"
+            >
+              <Type className="h-5 w-5" />
+            </Button>
+            
+            <Button
+              size="icon"
               variant="outline"
               asChild
               data-testid="button-download-doc"
@@ -190,9 +244,13 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               </Button>
             </div>
           ) : (
-            <div className="max-w-4xl mx-auto bg-white shadow-lg p-12">
+            <div 
+              ref={contentRef}
+              className={`w-full bg-white shadow-lg p-4 md:p-8 ${autoFit ? 'overflow-x-hidden' : 'overflow-x-auto'}`}
+            >
               <pre
-                className="font-mono text-sm whitespace-pre leading-relaxed dark:text-gray-900 overflow-x-auto"
+                className="font-mono whitespace-pre leading-relaxed dark:text-gray-900"
+                style={{ fontSize: `${textSize}px` }}
                 data-testid="doc-content"
               >
                 {docText}
