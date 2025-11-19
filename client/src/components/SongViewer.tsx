@@ -170,9 +170,9 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               variant="outline"
               onClick={() => {
                 setAutoFit(false);
-                setTextSize((prev) => Math.max(prev - 2, 8));
+                setTextSize((prev) => Math.max(prev - 2, 16));
               }}
-              disabled={textSize <= 8}
+              disabled={textSize <= 16}
               data-testid="button-text-smaller"
               title="Smaller text"
             >
@@ -183,9 +183,9 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               variant="outline"
               onClick={() => {
                 setAutoFit(false);
-                setTextSize((prev) => Math.min(prev + 2, 24));
+                setTextSize((prev) => Math.min(prev + 2, 28));
               }}
-              disabled={textSize >= 24}
+              disabled={textSize >= 28}
               data-testid="button-text-larger"
               title="Larger text"
             >
@@ -265,11 +265,11 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
           ) : (
             <div 
               ref={contentRef}
-              className="w-full bg-white shadow-lg p-4 md:p-8 overflow-x-auto"
+              className="w-full max-w-full bg-white shadow-lg p-4 md:p-8"
             >
               <pre
-                className="font-mono whitespace-pre leading-relaxed dark:text-gray-900"
-                style={{ fontSize: `${textSize}px`, lineHeight: '1.6' }}
+                className="font-mono whitespace-pre-wrap break-words leading-relaxed dark:text-gray-900 max-w-full overflow-wrap-anywhere"
+                style={{ fontSize: `${textSize}px`, lineHeight: '1.6', wordBreak: 'break-word' }}
                 data-testid="doc-content"
               >
                 {docText}
