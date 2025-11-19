@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { Song } from "@shared/schema";
 import mammoth from "mammoth";
-import DOMPurify from "dompurify";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
@@ -31,7 +30,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
-  const [docHtml, setDocHtml] = useState<string>("");
+  const [docText, setDocText] = useState<string>("");
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
   const [docError, setDocError] = useState<string>("");
 
@@ -39,7 +38,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
     if (song.fileType === "docx") {
       setIsLoadingDoc(true);
       setDocError("");
-      setDocHtml("");
+      setDocText("");
 
       fetch(song.fileUrl)
         .then((response) => {
@@ -55,11 +54,10 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               "Invalid Word document format. Please ensure you uploaded a valid .docx file."
             );
           }
-          return mammoth.convertToHtml({ arrayBuffer });
+          return mammoth.extractRawText({ arrayBuffer });
         })
         .then((result) => {
-          const sanitizedHtml = DOMPurify.sanitize(result.value);
-          setDocHtml(sanitizedHtml);
+          setDocText(result.value);
           setIsLoadingDoc(false);
         })
         .catch((error) => {
@@ -179,7 +177,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
                 </a>
               </Button>
             </div>
-          ) : !docHtml ? (
+          ) : !docText ? (
             <div className="flex flex-col items-center justify-center h-full gap-4">
               <p className="text-muted-foreground text-center max-w-md">
                 The document appears to be empty or could not be converted.
@@ -193,11 +191,12 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
             </div>
           ) : (
             <div className="max-w-4xl mx-auto bg-white shadow-lg p-12">
-              <div
-                className="font-mono text-sm whitespace-pre-wrap leading-relaxed dark:text-gray-900"
-                dangerouslySetInnerHTML={{ __html: docHtml }}
+              <pre
+                className="font-mono text-sm whitespace-pre leading-relaxed dark:text-gray-900 overflow-x-auto"
                 data-testid="doc-content"
-              />
+              >
+                {docText}
+              </pre>
             </div>
           )}
         </div>
