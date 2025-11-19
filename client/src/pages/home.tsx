@@ -161,8 +161,10 @@ export default function Home() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      {/* Sidebar */}
-      <div className="w-80 flex flex-col border-r border-sidebar-border bg-sidebar">
+      {/* Sidebar - hidden on mobile when song is selected */}
+      <div className={`w-80 flex flex-col border-r border-sidebar-border bg-sidebar ${
+        selectedSong ? "hidden md:flex" : "flex"
+      }`}>
         {/* Sidebar Header */}
         <div className="p-4 border-b border-sidebar-border">
           <div className="flex items-center justify-between mb-4">
@@ -259,10 +261,14 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Main Content */}
+      {/* Main Content - full width on mobile when song is selected */}
       <div className="flex-1 overflow-hidden">
         {selectedSong ? (
-          <SongViewer song={selectedSong} onDelete={handleDelete} />
+          <SongViewer 
+            song={selectedSong} 
+            onDelete={handleDelete} 
+            onBack={() => setSelectedSong(null)}
+          />
         ) : songs.length === 0 ? (
           <EmptyState onAddSong={() => setUploadDialogOpen(true)} />
         ) : (

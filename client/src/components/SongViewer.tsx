@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -24,9 +24,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/b
 interface SongViewerProps {
   song: Song;
   onDelete: (songId: string) => void;
+  onBack: () => void;
 }
 
-export default function SongViewer({ song, onDelete }: SongViewerProps) {
+export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
@@ -84,11 +85,24 @@ export default function SongViewer({ song, onDelete }: SongViewerProps) {
     return (
       <div className="flex flex-col h-full">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
-          <div>
-            <h2 className="text-lg font-semibold" data-testid="text-song-title">
-              {song.title}
-            </h2>
-            <p className="text-sm text-muted-foreground">Word Document</p>
+          <div className="flex items-center gap-3">
+            {/* Back button - only visible on mobile */}
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={onBack}
+              className="md:hidden"
+              data-testid="button-back-mobile"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            
+            <div>
+              <h2 className="text-lg font-semibold" data-testid="text-song-title">
+                {song.title}
+              </h2>
+              <p className="text-sm text-muted-foreground">Word Document</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -179,13 +193,26 @@ export default function SongViewer({ song, onDelete }: SongViewerProps) {
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
-        <div>
-          <h2 className="text-lg font-semibold" data-testid="text-song-title">
-            {song.title}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Page {pageNumber} of {numPages}
-          </p>
+        <div className="flex items-center gap-3">
+          {/* Back button - only visible on mobile */}
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onBack}
+            className="md:hidden"
+            data-testid="button-back-mobile"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          
+          <div>
+            <h2 className="text-lg font-semibold" data-testid="text-song-title">
+              {song.title}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Page {pageNumber} of {numPages}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
