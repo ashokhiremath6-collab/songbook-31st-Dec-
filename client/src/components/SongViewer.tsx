@@ -45,7 +45,10 @@ export default function SongViewer({ song }: SongViewerProps) {
           return mammoth.convertToHtml({ arrayBuffer });
         })
         .then((result) => {
-          const sanitizedHtml = DOMPurify.sanitize(result.value);
+          const sanitizedHtml = DOMPurify.sanitize(result.value, {
+            ADD_TAGS: ['pre'],
+            ADD_ATTR: ['style']
+          });
           setDocHtml(sanitizedHtml);
           setIsLoadingDoc(false);
         })
@@ -123,7 +126,7 @@ export default function SongViewer({ song }: SongViewerProps) {
           ) : (
             <div className="max-w-4xl mx-auto bg-white shadow-lg p-12">
               <div
-                className="prose prose-sm max-w-none dark:prose-invert"
+                className="font-mono text-sm whitespace-pre-wrap leading-relaxed dark:text-gray-900"
                 dangerouslySetInnerHTML={{ __html: docHtml }}
                 data-testid="doc-content"
               />
