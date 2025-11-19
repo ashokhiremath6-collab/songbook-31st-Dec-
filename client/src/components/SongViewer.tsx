@@ -38,18 +38,39 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (autoFit && docText && contentRef.current) {
-      const lines = docText.split('\n');
-      const maxLineLength = Math.max(...lines.map(line => line.length));
-      
-      const containerWidth = contentRef.current.offsetWidth - 64;
-      
-      const charWidth = 0.6;
-      const calculatedSize = Math.floor(containerWidth / (maxLineLength * charWidth));
-      const optimalSize = Math.max(8, Math.min(calculatedSize, 16));
-      
-      setTextSize(optimalSize);
+    const calculateOptimalSize = () => {
+      if (autoFit && docText && contentRef.current) {
+        const lines = docText.split('\n');
+        const maxLineLength = Math.max(...lines.map(line => line.length));
+        
+        const containerWidth = contentRef.current.offsetWidth - 32;
+        
+        const charWidth = 0.52;
+        const calculatedSize = Math.floor(containerWidth / (maxLineLength * charWidth));
+        const optimalSize = Math.max(8, Math.min(calculatedSize, 20));
+        
+        setTextSize(optimalSize);
+      }
+    };
+
+    calculateOptimalSize();
+
+    const resizeObserver = new ResizeObserver(calculateOptimalSize);
+    const handleResize = () => {
+      requestAnimationFrame(calculateOptimalSize);
+    };
+
+    if (contentRef.current) {
+      resizeObserver.observe(contentRef.current);
     }
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
   }, [docText, autoFit]);
 
   useEffect(() => {
