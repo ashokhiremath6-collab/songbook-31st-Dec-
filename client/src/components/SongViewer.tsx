@@ -20,6 +20,71 @@ import "react-pdf/dist/Page/TextLayer.css";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
+// Helper function to detect if a line is likely a chord line
+function isChordLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  
+  // Common chord patterns
+  const chordPattern = /^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?$/;
+  
+  // Split by spaces and check what percentage are chords or empty
+  const parts = line.split(/\s+/).filter(p => p.length > 0);
+  if (parts.length === 0) return false;
+  
+  let chordCount = 0;
+  for (const part of parts) {
+    if (chordPattern.test(part)) {
+      chordCount++;
+    }
+  }
+  
+  // If more than 50% of non-empty parts are chords, it's likely a chord line
+  return chordCount / parts.length > 0.5;
+}
+
+// Parse document text into structured lines with chord detection
+function parseDocumentLines(text: string): Array<{ type: 'chord' | 'lyric' | 'text', content: string, chordPositions?: Array<{chord: string, position: number}> }> {
+  const lines = text.split('\n');
+  const result: Array<{ type: 'chord' | 'lyric' | 'text', content: string, chordPositions?: Array<{chord: string, position: number}> }> = [];
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const nextLine = i < lines.length - 1 ? lines[i + 1] : null;
+    
+    if (isChordLine(line) && nextLine && nextLine.trim()) {
+      // This is a chord line with a lyric line below
+      // Extract chord positions
+      const chordPositions: Array<{chord: string, position: number}> = [];
+      let currentPos = 0;
+      const parts = line.split(/(\s+)/); // Split but keep whitespace
+      
+      for (const part of parts) {
+        if (part.trim() && isChordLine(part.trim())) {
+          chordPositions.push({ chord: part.trim(), position: currentPos });
+        }
+        currentPos += part.length;
+      }
+      
+      result.push({
+        type: 'lyric',
+        content: nextLine,
+        chordPositions
+      });
+      
+      i++; // Skip the next line since we've processed it
+    } else {
+      // Regular text line or chord line without lyrics below
+      result.push({
+        type: 'text',
+        content: line
+      });
+    }
+  }
+  
+  return result;
+}
+
 interface SongViewerProps {
   song: Song;
   onDelete: (songId: string) => void;
@@ -33,48 +98,8 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   const [docText, setDocText] = useState<string>("");
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
   const [docError, setDocError] = useState<string>("");
-  const [textSize, setTextSize] = useState<number>(12);
-  const [autoFit, setAutoFit] = useState<boolean>(true);
+  const [textSize, setTextSize] = useState<number>(18);
   const contentRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const calculateOptimalSize = () => {
-      if (autoFit && docText && contentRef.current) {
-        const containerWidth = contentRef.current.offsetWidth - 64;
-        
-        // Find the longest line in the document
-        const lines = docText.split('\n');
-        const longestLineLength = Math.max(...lines.map(line => line.length));
-        
-        // Calculate font size to fit the longest line without horizontal scrolling
-        const charWidth = 0.6;
-        const calculatedSize = Math.floor(containerWidth / (longestLineLength * charWidth));
-        // Allow font to go smaller to avoid horizontal scrolling
-        const optimalSize = Math.max(10, Math.min(calculatedSize, 28));
-        
-        setTextSize(optimalSize);
-      }
-    };
-
-    calculateOptimalSize();
-
-    const resizeObserver = new ResizeObserver(calculateOptimalSize);
-    const handleResize = () => {
-      requestAnimationFrame(calculateOptimalSize);
-    };
-
-    if (contentRef.current) {
-      resizeObserver.observe(contentRef.current);
-    }
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleResize);
-
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleResize);
-    };
-  }, [docText, autoFit]);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -163,21 +188,9 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
           <div className="flex items-center gap-2">
             <Button
               size="icon"
-              variant={autoFit ? "default" : "outline"}
-              onClick={() => setAutoFit(!autoFit)}
-              data-testid="button-auto-fit"
-              title={autoFit ? "Auto-fit enabled" : "Enable auto-fit"}
-            >
-              <Maximize className="h-4 w-4" />
-            </Button>
-            <Button
-              size="icon"
               variant="outline"
-              onClick={() => {
-                setAutoFit(false);
-                setTextSize((prev) => Math.max(prev - 2, 10));
-              }}
-              disabled={textSize <= 10}
+              onClick={() => setTextSize((prev) => Math.max(prev - 2, 12))}
+              disabled={textSize <= 12}
               data-testid="button-text-smaller"
               title="Smaller text"
             >
@@ -186,11 +199,8 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
             <Button
               size="icon"
               variant="outline"
-              onClick={() => {
-                setAutoFit(false);
-                setTextSize((prev) => Math.min(prev + 2, 28));
-              }}
-              disabled={textSize >= 28}
+              onClick={() => setTextSize((prev) => Math.min(prev + 2, 24))}
+              disabled={textSize >= 24}
               data-testid="button-text-larger"
               title="Larger text"
             >
@@ -272,13 +282,61 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               ref={contentRef}
               className="w-full max-w-full bg-white shadow-lg p-4 md:p-8"
             >
-              <pre
-                className="font-mono whitespace-pre dark:text-gray-900 overflow-x-auto"
-                style={{ fontSize: `${textSize}px`, lineHeight: '1.3' }}
+              <div
+                className="font-mono dark:text-gray-900"
+                style={{ fontSize: `${textSize}px`, lineHeight: '1.6' }}
                 data-testid="doc-content"
               >
-                {docText}
-              </pre>
+                {parseDocumentLines(docText).map((line, lineIndex) => {
+                  if (line.type === 'lyric' && line.chordPositions && line.chordPositions.length > 0) {
+                    // Render lyric line with chords above as inline segments
+                    const content = line.content;
+                    const chords = line.chordPositions.sort((a, b) => a.position - b.position);
+                    
+                    // Split content into segments at chord positions
+                    const segments: Array<{ text: string; chord?: string }> = [];
+                    let lastPos = 0;
+                    
+                    chords.forEach((chord, idx) => {
+                      // Add text before this chord
+                      if (chord.position > lastPos) {
+                        segments.push({ text: content.substring(lastPos, chord.position) });
+                      }
+                      
+                      // Add segment with chord
+                      const nextPos = idx < chords.length - 1 ? chords[idx + 1].position : content.length;
+                      segments.push({
+                        text: content.substring(chord.position, nextPos),
+                        chord: chord.chord
+                      });
+                      
+                      lastPos = nextPos;
+                    });
+                    
+                    return (
+                      <div key={lineIndex} className="mb-4 flex flex-wrap items-end">
+                        {segments.map((segment, segIndex) => (
+                          <span key={segIndex} className="inline-block relative" style={{ whiteSpace: 'pre' }}>
+                            {segment.chord && (
+                              <span className="absolute -top-6 left-0 text-blue-600 font-semibold text-sm whitespace-nowrap">
+                                {segment.chord}
+                              </span>
+                            )}
+                            <span>{segment.text}</span>
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  } else {
+                    // Regular text line
+                    return (
+                      <div key={lineIndex} className="whitespace-pre-wrap break-words mb-1">
+                        {line.content || '\u00A0'}
+                      </div>
+                    );
+                  }
+                })}
+              </div>
             </div>
           )}
         </div>
