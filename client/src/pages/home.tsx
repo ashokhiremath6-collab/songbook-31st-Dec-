@@ -45,15 +45,17 @@ export default function Home() {
     mutationFn: async ({
       file,
       title,
+      audioFile,
     }: {
       file: File;
       title: string;
+      audioFile?: File;
     }) => {
-      // Get upload URL and permanent object path from backend
+      // Get upload URL and permanent object path for sheet music
       const uploadResponse = await apiRequest("POST", "/api/objects/upload");
       const { uploadURL, objectPath } = await uploadResponse.json();
 
-      // Upload file directly to object storage using signed URL
+      // Upload sheet music file directly to object storage using signed URL
       const fileUploadResponse = await fetch(uploadURL, {
         method: "PUT",
         body: file,
@@ -66,13 +68,43 @@ export default function Home() {
         throw new Error("Failed to upload file to storage");
       }
 
-      // Create song record using the permanent object path (not the signed URL)
+      // Upload audio file if provided
+      let audioObjectPath: string | undefined;
+      let audioFileName: string | undefined;
+      let audioFileType: string | undefined;
+
+      if (audioFile) {
+        const audioUploadResponse = await apiRequest("POST", "/api/objects/upload");
+        const { uploadURL: audioUploadURL, objectPath: audioPath } = await audioUploadResponse.json();
+
+        const audioFileUploadResponse = await fetch(audioUploadURL, {
+          method: "PUT",
+          body: audioFile,
+          headers: {
+            "Content-Type": audioFile.type,
+          },
+        });
+
+        if (!audioFileUploadResponse.ok) {
+          throw new Error("Failed to upload audio file to storage");
+        }
+
+        audioObjectPath = audioPath;
+        audioFileName = audioFile.name;
+        const extension = audioFile.name.split('.').pop()?.toLowerCase();
+        audioFileType = extension || "mp3";
+      }
+
+      // Create song record using the permanent object paths
       const fileType = file.type === "application/pdf" ? "pdf" : "docx";
       const createResponse = await apiRequest("POST", "/api/songs", {
         title,
         fileName: file.name,
         objectPath,
         fileType,
+        audioObjectPath,
+        audioFileName,
+        audioFileType,
       });
       
       if (!createResponse.ok) {
@@ -140,8 +172,8 @@ export default function Home() {
     toggleFavoriteMutation.mutate(songId);
   };
 
-  const handleUpload = (file: File, title: string) => {
-    uploadMutation.mutate({ file, title });
+  const handleUpload = (file: File, title: string, audioFile?: File) => {
+    uploadMutation.mutate({ file, title, audioFile });
     setUploadDialogOpen(false);
   };
 

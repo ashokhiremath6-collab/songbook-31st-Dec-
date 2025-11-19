@@ -42,6 +42,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fileName: z.string().min(1),
         objectPath: z.string().startsWith("/objects/"),
         fileType: z.enum(["pdf", "docx"]),
+        audioObjectPath: z.string().startsWith("/objects/").optional(),
+        audioFileName: z.string().optional(),
+        audioFileType: z.string().optional(),
       });
 
       const validatedData = createSongSchema.parse(req.body);
@@ -61,12 +64,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let actualFileType: "pdf" | "docx";
       try {
         const validation = await validateUploadedFile(file.bucket.name, file.name, objectStorageClient);
+        if (validation.fileType !== "pdf" && validation.fileType !== "docx") {
+          throw new FileValidationError("Only PDF and DOCX files are supported for sheet music");
+        }
         actualFileType = validation.fileType;
       } catch (error) {
         if (error instanceof FileValidationError) {
           return res.status(400).json({ error: error.message });
         }
         throw error;
+      }
+
+      // Validate audio file if provided
+      let audioFileUrl: string | undefined;
+      let audioFileName: string | undefined;
+      let audioFileType: string | undefined;
+
+      if (validatedData.audioObjectPath) {
+        try {
+          const audioFile = await objectStorageService.getObjectEntityFile(validatedData.audioObjectPath);
+          const audioValidation = await validateUploadedFile(audioFile.bucket.name, audioFile.name, objectStorageClient);
+          
+          if (audioValidation.fileType === "pdf" || audioValidation.fileType === "docx") {
+            throw new FileValidationError("Audio file must be an audio format (MP3, WAV, M4A, OGG)");
+          }
+
+          audioFileUrl = validatedData.audioObjectPath;
+          audioFileName = validatedData.audioFileName;
+          audioFileType = audioValidation.fileType;
+        } catch (error) {
+          if (error instanceof ObjectNotFoundError) {
+            return res.status(400).json({ error: "Uploaded audio file not found" });
+          }
+          if (error instanceof FileValidationError) {
+            return res.status(400).json({ error: error.message });
+          }
+          throw error;
+        }
       }
       
       const song = await storage.createSong({
@@ -75,6 +109,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fileUrl: validatedData.objectPath,
         fileType: actualFileType,
         isFavorite: false,
+        audioFileName,
+        audioFileUrl,
+        audioFileType,
       });
       
       res.status(201).json(song);

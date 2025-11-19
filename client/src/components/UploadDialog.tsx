@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Upload, FileText, X } from "lucide-react";
+import { Upload, FileText, X, Music } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 interface UploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpload: (file: File, title: string) => void;
+  onUpload: (file: File, title: string, audioFile?: File) => void;
 }
 
 export default function UploadDialog({
@@ -25,6 +25,7 @@ export default function UploadDialog({
 }: UploadDialogProps) {
   const { toast } = useToast();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedAudioFile, setSelectedAudioFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [dragActive, setDragActive] = useState(false);
 
@@ -48,6 +49,39 @@ export default function UploadDialog({
       toast({
         title: "File too large",
         description: "Please upload a file smaller than 50MB",
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    return true;
+  };
+
+  const validateAudioFile = (file: File): boolean => {
+    const validTypes = [
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/wav",
+      "audio/x-wav",
+      "audio/x-m4a",
+      "audio/m4a",
+      "audio/ogg",
+    ];
+
+    if (!validTypes.includes(file.type)) {
+      toast({
+        title: "Invalid audio file type",
+        description: "Please upload an MP3, WAV, M4A, or OGG file",
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    const maxSize = 50 * 1024 * 1024;
+    if (file.size > maxSize) {
+      toast({
+        title: "Audio file too large",
+        description: "Please upload an audio file smaller than 50MB",
         variant: "destructive",
       });
       return false;
@@ -94,11 +128,21 @@ export default function UploadDialog({
     }
   };
 
+  const handleAudioFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      if (validateAudioFile(file)) {
+        setSelectedAudioFile(file);
+      }
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedFile && title) {
-      onUpload(selectedFile, title);
+      onUpload(selectedFile, title, selectedAudioFile || undefined);
       setSelectedFile(null);
+      setSelectedAudioFile(null);
       setTitle("");
       onOpenChange(false);
     }
@@ -188,6 +232,59 @@ export default function UploadDialog({
               required
               data-testid="input-title"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="audio-upload">Backing Track (optional)</Label>
+            <div className="flex items-center gap-2">
+              {selectedAudioFile ? (
+                <div className="flex-1 flex items-center gap-2 px-3 py-2 border rounded-md bg-muted/50">
+                  <Music className="h-4 w-4 text-primary" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{selectedAudioFile.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(selectedAudioFile.size / 1024 / 1024).toFixed(2)} MB
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => setSelectedAudioFile(null)}
+                    data-testid="button-clear-audio"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <Input
+                    type="file"
+                    accept=".mp3,.wav,.m4a,.ogg,audio/*"
+                    onChange={handleAudioFileSelect}
+                    className="hidden"
+                    id="audio-upload"
+                    data-testid="input-audio"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      document.getElementById("audio-upload")?.click()
+                    }
+                    className="w-full"
+                    data-testid="button-browse-audio"
+                  >
+                    <Music className="h-4 w-4 mr-2" />
+                    Choose Audio File
+                  </Button>
+                </>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Upload an MP3, WAV, M4A, or OGG file (max 50MB)
+            </p>
           </div>
 
           <div className="flex justify-end gap-3">
