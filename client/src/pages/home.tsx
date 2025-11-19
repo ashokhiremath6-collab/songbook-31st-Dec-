@@ -63,7 +63,7 @@ export default function Home() {
       });
 
       if (!fileUploadResponse.ok) {
-        throw new Error("Failed to upload file");
+        throw new Error("Failed to upload file to storage");
       }
 
       // Create song record using the permanent object path (not the signed URL)
@@ -75,6 +75,11 @@ export default function Home() {
         fileType,
       });
       
+      if (!createResponse.ok) {
+        const errorData = await createResponse.json();
+        throw new Error(errorData.error || "Failed to create song record");
+      }
+      
       return createResponse.json();
     },
     onSuccess: (newSong: Song) => {
@@ -85,10 +90,13 @@ export default function Home() {
         description: "Song uploaded successfully",
       });
     },
-    onError: () => {
+    onError: (error: any) => {
+      const errorMessage =
+        error?.message ||
+        (typeof error === 'string' ? error : "Failed to upload song");
       toast({
-        title: "Error",
-        description: "Failed to upload song",
+        title: "Upload Failed",
+        description: errorMessage,
         variant: "destructive",
       });
     },

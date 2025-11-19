@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Song } from "@shared/schema";
+import mammoth from "mammoth";
+import DOMPurify from "dompurify";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
@@ -16,6 +18,47 @@ export default function SongViewer({ song }: SongViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
+  const [docHtml, setDocHtml] = useState<string>("");
+  const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
+  const [docError, setDocError] = useState<string>("");
+
+  useEffect(() => {
+    if (song.fileType === "docx") {
+      setIsLoadingDoc(true);
+      setDocError("");
+      setDocHtml("");
+
+      fetch(song.fileUrl)
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error("Failed to fetch document");
+          }
+          return response.arrayBuffer();
+        })
+        .then((arrayBuffer) => {
+          const bytes = new Uint8Array(arrayBuffer);
+          if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+            throw new Error(
+              "Invalid Word document format. Please ensure you uploaded a valid .docx file."
+            );
+          }
+          return mammoth.convertToHtml({ arrayBuffer });
+        })
+        .then((result) => {
+          const sanitizedHtml = DOMPurify.sanitize(result.value);
+          setDocHtml(sanitizedHtml);
+          setIsLoadingDoc(false);
+        })
+        .catch((error) => {
+          console.error("Error loading Word document:", error);
+          const errorMessage =
+            error.message ||
+            "Failed to load Word document. The file may be corrupted or in an unsupported format.";
+          setDocError(errorMessage);
+          setIsLoadingDoc(false);
+        });
+    }
+  }, [song.fileUrl, song.fileType]);
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }): void {
     setNumPages(numPages);
@@ -25,22 +68,68 @@ export default function SongViewer({ song }: SongViewerProps) {
   const handleZoomIn = () => setScale((prev) => Math.min(prev + 0.2, 2.5));
   const handleZoomOut = () => setScale((prev) => Math.max(prev - 0.2, 0.5));
 
-  if (song.fileType !== "pdf") {
+  if (song.fileType === "docx") {
     return (
-      <div className="flex flex-col items-center justify-center h-full p-8 text-center">
-        <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-          <Download className="h-8 w-8 text-muted-foreground" />
+      <div className="flex flex-col h-full">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
+          <div>
+            <h2 className="text-lg font-semibold" data-testid="text-song-title">
+              {song.title}
+            </h2>
+            <p className="text-sm text-muted-foreground">Word Document</p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="outline"
+              asChild
+              data-testid="button-download-doc"
+            >
+              <a href={song.fileUrl} download={song.fileName}>
+                <Download className="h-4 w-4" />
+              </a>
+            </Button>
+          </div>
         </div>
-        <h3 className="text-lg font-semibold mb-2">{song.title}</h3>
-        <p className="text-sm text-muted-foreground mb-6">
-          Word document preview is not available in the browser.
-        </p>
-        <Button asChild data-testid="button-download">
-          <a href={song.fileUrl} download={song.fileName}>
-            <Download className="h-4 w-4 mr-2" />
-            Download Document
-          </a>
-        </Button>
+
+        <div className="flex-1 overflow-auto bg-muted/30 p-6">
+          {isLoadingDoc ? (
+            <div className="flex items-center justify-center h-full">
+              <p className="text-muted-foreground">Loading Word document...</p>
+            </div>
+          ) : docError ? (
+            <div className="flex flex-col items-center justify-center h-full gap-4">
+              <p className="text-destructive text-center max-w-md">{docError}</p>
+              <Button asChild variant="outline">
+                <a href={song.fileUrl} download={song.fileName}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Download File
+                </a>
+              </Button>
+            </div>
+          ) : !docHtml ? (
+            <div className="flex flex-col items-center justify-center h-full gap-4">
+              <p className="text-muted-foreground text-center max-w-md">
+                The document appears to be empty or could not be converted.
+              </p>
+              <Button asChild variant="outline">
+                <a href={song.fileUrl} download={song.fileName}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Download File
+                </a>
+              </Button>
+            </div>
+          ) : (
+            <div className="max-w-4xl mx-auto bg-white shadow-lg p-12">
+              <div
+                className="prose prose-sm max-w-none dark:prose-invert"
+                dangerouslySetInnerHTML={{ __html: docHtml }}
+                data-testid="doc-content"
+              />
+            </div>
+          )}
+        </div>
       </div>
     );
   }

@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 
 interface UploadDialogProps {
   open: boolean;
@@ -22,9 +23,38 @@ export default function UploadDialog({
   onOpenChange,
   onUpload,
 }: UploadDialogProps) {
+  const { toast } = useToast();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [dragActive, setDragActive] = useState(false);
+
+  const validateFile = (file: File): boolean => {
+    const validTypes = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+
+    if (!validTypes.includes(file.type)) {
+      toast({
+        title: "Invalid file type",
+        description: "Please upload a PDF or Word document (.docx)",
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    const maxSize = 50 * 1024 * 1024;
+    if (file.size > maxSize) {
+      toast({
+        title: "File too large",
+        description: "Please upload a file smaller than 50MB",
+        variant: "destructive",
+      });
+      return false;
+    }
+
+    return true;
+  };
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -43,11 +73,7 @@ export default function UploadDialog({
 
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
-      if (
-        file.type === "application/pdf" ||
-        file.type ===
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-      ) {
+      if (validateFile(file)) {
         setSelectedFile(file);
         if (!title) {
           setTitle(file.name.replace(/\.[^/.]+$/, ""));
@@ -59,9 +85,11 @@ export default function UploadDialog({
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      setSelectedFile(file);
-      if (!title) {
-        setTitle(file.name.replace(/\.[^/.]+$/, ""));
+      if (validateFile(file)) {
+        setSelectedFile(file);
+        if (!title) {
+          setTitle(file.name.replace(/\.[^/.]+$/, ""));
+        }
       }
     }
   };

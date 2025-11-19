@@ -2,6 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { validateUploadedFile, FileValidationError } from "./fileValidation";
+import { objectStorageClient } from "./objectStorage";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -32,7 +34,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create a new song - validates objectPath on server side
+  // Create a new song - validates objectPath and file format on server side
   app.post("/api/songs", async (req, res) => {
     try {
       const createSongSchema = z.object({
@@ -44,12 +46,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const validatedData = createSongSchema.parse(req.body);
       
-      // Verify the object exists in storage before creating the song record
+      // Get the file object and validate it exists
+      let file;
       try {
-        await objectStorageService.getObjectEntityFile(validatedData.objectPath);
+        file = await objectStorageService.getObjectEntityFile(validatedData.objectPath);
       } catch (error) {
         if (error instanceof ObjectNotFoundError) {
           return res.status(400).json({ error: "Uploaded file not found" });
+        }
+        throw error;
+      }
+      
+      // Validate the uploaded file format by reading its magic bytes
+      let actualFileType: "pdf" | "docx";
+      try {
+        const validation = await validateUploadedFile(file.bucket.name, file.name, objectStorageClient);
+        actualFileType = validation.fileType;
+      } catch (error) {
+        if (error instanceof FileValidationError) {
+          return res.status(400).json({ error: error.message });
         }
         throw error;
       }
@@ -58,7 +73,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         title: validatedData.title,
         fileName: validatedData.fileName,
         fileUrl: validatedData.objectPath,
-        fileType: validatedData.fileType,
+        fileType: actualFileType,
         isFavorite: false,
       });
       
@@ -67,6 +82,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Error creating song:", error);
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
+      if (error instanceof FileValidationError) {
+        return res.status(400).json({ error: error.message });
       }
       res.status(400).json({ error: "Failed to create song" });
     }
