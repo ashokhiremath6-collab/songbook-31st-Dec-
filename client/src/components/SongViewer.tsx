@@ -42,10 +42,14 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
       if (autoFit && docText && contentRef.current) {
         const containerWidth = contentRef.current.offsetWidth - 32;
         
+        // Find the longest line in the document
+        const lines = docText.split('\n');
+        const longestLineLength = Math.max(...lines.map(line => line.length));
+        
+        // Calculate font size to fit the longest line
         const charWidth = 0.6;
-        const targetCharsPerLine = 70;
-        const calculatedSize = Math.floor(containerWidth / (targetCharsPerLine * charWidth));
-        const optimalSize = Math.max(16, Math.min(calculatedSize, 28));
+        const calculatedSize = Math.floor(containerWidth / (longestLineLength * charWidth));
+        const optimalSize = Math.max(12, Math.min(calculatedSize, 28));
         
         setTextSize(optimalSize);
       }
@@ -170,9 +174,9 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               variant="outline"
               onClick={() => {
                 setAutoFit(false);
-                setTextSize((prev) => Math.max(prev - 2, 16));
+                setTextSize((prev) => Math.max(prev - 2, 12));
               }}
-              disabled={textSize <= 16}
+              disabled={textSize <= 12}
               data-testid="button-text-smaller"
               title="Smaller text"
             >
@@ -268,7 +272,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               className="w-full max-w-full bg-white shadow-lg p-4 md:p-8"
             >
               <pre
-                className="font-mono whitespace-pre-wrap dark:text-gray-900 max-w-full"
+                className="font-mono whitespace-pre dark:text-gray-900 overflow-x-auto"
                 style={{ fontSize: `${textSize}px`, lineHeight: '1.3' }}
                 data-testid="doc-content"
               >
