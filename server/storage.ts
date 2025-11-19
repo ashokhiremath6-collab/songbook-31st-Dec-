@@ -27,7 +27,11 @@ export class MemStorage implements IStorage {
 
   async createSong(insertSong: InsertSong): Promise<Song> {
     const id = randomUUID();
-    const song: Song = { ...insertSong, id };
+    const song: Song = { 
+      ...insertSong, 
+      id,
+      isFavorite: insertSong.isFavorite ?? false 
+    };
     this.songs.set(id, song);
     return song;
   }

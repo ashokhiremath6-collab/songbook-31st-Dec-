@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { Plus, Music, Star, List } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import SongList from "@/components/SongList";
@@ -8,81 +9,91 @@ import SearchBar from "@/components/SearchBar";
 import UploadDialog from "@/components/UploadDialog";
 import EmptyState from "@/components/EmptyState";
 import ThemeToggle from "@/components/ThemeToggle";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { Song } from "@shared/schema";
 
 export default function Home() {
-  //todo: remove mock functionality
-  const [songs, setSongs] = useState<Song[]>([
-    {
-      id: "1",
-      title: "Amazing Grace",
-      fileName: "amazing-grace.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: true,
-    },
-    {
-      id: "2",
-      title: "Ave Maria",
-      fileName: "ave-maria.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: false,
-    },
-    {
-      id: "3",
-      title: "Bohemian Rhapsody",
-      fileName: "bohemian.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: true,
-    },
-    {
-      id: "4",
-      title: "Canon in D",
-      fileName: "canon.docx",
-      fileUrl: "/songs/canon.docx",
-      fileType: "docx",
-      isFavorite: false,
-    },
-    {
-      id: "5",
-      title: "Hallelujah",
-      fileName: "hallelujah.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: true,
-    },
-    {
-      id: "6",
-      title: "Let It Be",
-      fileName: "let-it-be.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: false,
-    },
-    {
-      id: "7",
-      title: "Moon River",
-      fileName: "moon-river.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: false,
-    },
-    {
-      id: "8",
-      title: "What a Wonderful World",
-      fileName: "wonderful-world.pdf",
-      fileUrl: "https://www.pdf995.com/samples/pdf.pdf",
-      fileType: "pdf",
-      isFavorite: true,
-    },
-  ]);
-
-  const [selectedSong, setSelectedSong] = useState<Song | null>(songs[0]);
+  const { toast } = useToast();
+  const [selectedSong, setSelectedSong] = useState<Song | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+
+  const { data: songs = [], isLoading } = useQuery<Song[]>({
+    queryKey: ["/api/songs"],
+  });
+
+  const toggleFavoriteMutation = useMutation({
+    mutationFn: async (songId: string) => {
+      const response = await apiRequest("POST", `/api/songs/${songId}/favorite`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update favorite status",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async ({
+      file,
+      title,
+    }: {
+      file: File;
+      title: string;
+    }) => {
+      // Get upload URL from backend
+      const uploadResponse = await apiRequest("POST", "/api/objects/upload");
+      const { uploadURL } = await uploadResponse.json();
+
+      // Upload file directly to object storage
+      const fileUploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: {
+          "Content-Type": file.type,
+        },
+      });
+
+      if (!fileUploadResponse.ok) {
+        throw new Error("Failed to upload file");
+      }
+
+      // Create song record in database
+      const fileType = file.type === "application/pdf" ? "pdf" : "docx";
+      const createResponse = await apiRequest("POST", "/api/songs", {
+        title,
+        fileName: file.name,
+        fileUrl: uploadURL,
+        fileType,
+        isFavorite: false,
+      });
+      
+      return createResponse.json();
+    },
+    onSuccess: (newSong: Song) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      setSelectedSong(newSong);
+      toast({
+        title: "Success",
+        description: "Song uploaded successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to upload song",
+        variant: "destructive",
+      });
+    },
+  });
 
   const filteredSongs = useMemo(() => {
     return songs.filter((song) => {
@@ -95,29 +106,23 @@ export default function Home() {
   }, [songs, searchQuery, showFavoritesOnly]);
 
   const handleToggleFavorite = (songId: string) => {
-    setSongs((prev) =>
-      prev.map((song) =>
-        song.id === songId ? { ...song, isFavorite: !song.isFavorite } : song
-      )
-    );
+    toggleFavoriteMutation.mutate(songId);
   };
 
   const handleUpload = (file: File, title: string) => {
-    //todo: remove mock functionality
-    const newSong: Song = {
-      id: Date.now().toString(),
-      title,
-      fileName: file.name,
-      fileUrl: URL.createObjectURL(file),
-      fileType: file.type === "application/pdf" ? "pdf" : "docx",
-      isFavorite: false,
-    };
-    setSongs((prev) => [...prev, newSong]);
-    setSelectedSong(newSong);
-    console.log("Uploaded:", file, "as", title);
+    uploadMutation.mutate({ file, title });
+    setUploadDialogOpen(false);
   };
 
   const favoriteCount = songs.filter((s) => s.isFavorite).length;
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -211,9 +216,10 @@ export default function Home() {
             className="w-full"
             onClick={() => setUploadDialogOpen(true)}
             data-testid="button-add-song"
+            disabled={uploadMutation.isPending}
           >
             <Plus className="h-4 w-4 mr-2" />
-            Add Song
+            {uploadMutation.isPending ? "Uploading..." : "Add Song"}
           </Button>
         </div>
       </div>
