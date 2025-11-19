@@ -28,8 +28,11 @@ export class MemStorage implements IStorage {
   async createSong(insertSong: InsertSong): Promise<Song> {
     const id = randomUUID();
     const song: Song = { 
-      ...insertSong, 
       id,
+      title: insertSong.title,
+      fileName: insertSong.fileName,
+      fileUrl: insertSong.fileUrl,
+      fileType: insertSong.fileType,
       isFavorite: insertSong.isFavorite ?? false,
       audioFileName: insertSong.audioFileName ?? null,
       audioFileUrl: insertSong.audioFileUrl ?? null,

@@ -76,9 +76,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Validate audio file if provided
-      let audioFileUrl: string | undefined;
-      let audioFileName: string | undefined;
-      let audioFileType: string | undefined;
+      let audioFileUrl: string | null = null;
+      let audioFileName: string | null = null;
+      let audioFileType: string | null = null;
 
       if (validatedData.audioObjectPath) {
         try {
@@ -90,7 +90,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           audioFileUrl = validatedData.audioObjectPath;
-          audioFileName = validatedData.audioFileName;
+          audioFileName = validatedData.audioFileName || null;
           audioFileType = audioValidation.fileType;
         } catch (error) {
           if (error instanceof ObjectNotFoundError) {
