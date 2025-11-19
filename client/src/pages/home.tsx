@@ -102,6 +102,30 @@ export default function Home() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async (songId: string) => {
+      const response = await apiRequest("DELETE", `/api/songs/${songId}`);
+      if (!response.ok) {
+        throw new Error("Failed to delete song");
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      setSelectedSong(null);
+      toast({
+        title: "Success",
+        description: "Song deleted successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete song",
+        variant: "destructive",
+      });
+    },
+  });
+
   const filteredSongs = useMemo(() => {
     return songs.filter((song) => {
       const matchesSearch = song.title
@@ -119,6 +143,10 @@ export default function Home() {
   const handleUpload = (file: File, title: string) => {
     uploadMutation.mutate({ file, title });
     setUploadDialogOpen(false);
+  };
+
+  const handleDelete = (songId: string) => {
+    deleteMutation.mutate(songId);
   };
 
   const favoriteCount = songs.filter((s) => s.isFavorite).length;
@@ -234,7 +262,7 @@ export default function Home() {
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
         {selectedSong ? (
-          <SongViewer song={selectedSong} />
+          <SongViewer song={selectedSong} onDelete={handleDelete} />
         ) : songs.length === 0 ? (
           <EmptyState onAddSong={() => setUploadDialogOpen(true)} />
         ) : (
