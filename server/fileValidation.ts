@@ -12,7 +12,7 @@ export async function validateUploadedFile(
   bucketName: string,
   objectName: string,
   storage: Storage
-): Promise<{ fileType: "pdf" | "docx" }> {
+): Promise<{ fileType: "pdf" | "docx" | "mp3" | "wav" | "m4a" | "ogg" }> {
   const bucket = storage.bucket(bucketName);
   const file = bucket.file(objectName);
 
@@ -32,7 +32,7 @@ export async function validateUploadedFile(
     throw new FileValidationError("File size exceeds 50MB limit");
   }
 
-  const stream = file.createReadStream({ start: 0, end: 7 });
+  const stream = file.createReadStream({ start: 0, end: 11 });
   const chunks: Buffer[] = [];
 
   for await (const chunk of stream) {
@@ -53,8 +53,34 @@ export async function validateUploadedFile(
     return { fileType: "docx" };
   }
 
+  if (header.length >= 3 && header[0] === 0x49 && header[1] === 0x44 && header[2] === 0x33) {
+    return { fileType: "mp3" };
+  }
+
+  if (header.length >= 2 && header[0] === 0xff && (header[1] & 0xe0) === 0xe0) {
+    return { fileType: "mp3" };
+  }
+
+  if (header.length >= 12 && 
+      header[0] === 0x52 && header[1] === 0x49 && header[2] === 0x46 && header[3] === 0x46 &&
+      header[8] === 0x57 && header[9] === 0x41 && header[10] === 0x56 && header[11] === 0x45) {
+    return { fileType: "wav" };
+  }
+
+  if (header.length >= 8 && 
+      header[4] === 0x66 && header[5] === 0x74 && header[6] === 0x79 && header[7] === 0x70) {
+    const subtype = String.fromCharCode(header[8], header[9], header[10], header[11]);
+    if (subtype === 'M4A ' || subtype === 'mp42' || subtype === 'isom') {
+      return { fileType: "m4a" };
+    }
+  }
+
+  if (header.length >= 4 && 
+      header[0] === 0x4f && header[1] === 0x67 && header[2] === 0x67 && header[3] === 0x53) {
+    return { fileType: "ogg" };
+  }
+
   throw new FileValidationError(
-    "Invalid file format. Only PDF and DOCX files are supported. " +
-    "Please ensure your file is a valid Word document (.docx) or PDF."
+    "Invalid file format. Only PDF, DOCX, and audio files (MP3, WAV, M4A, OGG) are supported."
   );
 }

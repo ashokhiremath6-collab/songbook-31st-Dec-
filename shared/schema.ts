@@ -10,6 +10,9 @@ export const songs = pgTable("songs", {
   fileUrl: text("file_url").notNull(),
   fileType: text("file_type").notNull(), // "pdf" or "docx"
   isFavorite: boolean("is_favorite").notNull().default(false),
+  audioFileName: text("audio_file_name"),
+  audioFileUrl: text("audio_file_url"),
+  audioFileType: text("audio_file_type"), // "mp3", "wav", "m4a", etc.
 });
 
 export const insertSongSchema = createInsertSchema(songs).omit({
