@@ -1,13 +1,127 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { insertSongSchema } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  const objectStorageService = new ObjectStorageService();
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Get all songs
+  app.get("/api/songs", async (_req, res) => {
+    try {
+      const songs = await storage.getSongs();
+      res.json(songs);
+    } catch (error) {
+      console.error("Error fetching songs:", error);
+      res.status(500).json({ error: "Failed to fetch songs" });
+    }
+  });
+
+  // Get a single song
+  app.get("/api/songs/:id", async (req, res) => {
+    try {
+      const song = await storage.getSong(req.params.id);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error fetching song:", error);
+      res.status(500).json({ error: "Failed to fetch song" });
+    }
+  });
+
+  // Create a new song
+  app.post("/api/songs", async (req, res) => {
+    try {
+      const validatedData = insertSongSchema.parse(req.body);
+      
+      // Normalize the file URL to use our object path format
+      const normalizedFileUrl = objectStorageService.normalizeObjectEntityPath(
+        validatedData.fileUrl
+      );
+      
+      const song = await storage.createSong({
+        ...validatedData,
+        fileUrl: normalizedFileUrl,
+      });
+      
+      res.status(201).json(song);
+    } catch (error) {
+      console.error("Error creating song:", error);
+      res.status(400).json({ error: "Failed to create song" });
+    }
+  });
+
+  // Update a song
+  app.patch("/api/songs/:id", async (req, res) => {
+    try {
+      const song = await storage.updateSong(req.params.id, req.body);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating song:", error);
+      res.status(500).json({ error: "Failed to update song" });
+    }
+  });
+
+  // Toggle favorite
+  app.post("/api/songs/:id/favorite", async (req, res) => {
+    try {
+      const song = await storage.toggleFavorite(req.params.id);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error toggling favorite:", error);
+      res.status(500).json({ error: "Failed to toggle favorite" });
+    }
+  });
+
+  // Delete a song
+  app.delete("/api/songs/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteSong(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting song:", error);
+      res.status(500).json({ error: "Failed to delete song" });
+    }
+  });
+
+  // Get upload URL for object storage
+  app.post("/api/objects/upload", async (_req, res) => {
+    try {
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error("Error getting upload URL:", error);
+      res.status(500).json({ error: "Failed to get upload URL" });
+    }
+  });
+
+  // Serve uploaded objects
+  app.get("/objects/:objectPath(*)", async (req, res) => {
+    try {
+      const objectFile = await objectStorageService.getObjectEntityFile(
+        req.path
+      );
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error("Error accessing object:", error);
+      if (error instanceof ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
 
   const httpServer = createServer(app);
 
