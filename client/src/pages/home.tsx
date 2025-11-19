@@ -49,11 +49,11 @@ export default function Home() {
       file: File;
       title: string;
     }) => {
-      // Get upload URL from backend
+      // Get upload URL and permanent object path from backend
       const uploadResponse = await apiRequest("POST", "/api/objects/upload");
-      const { uploadURL } = await uploadResponse.json();
+      const { uploadURL, objectPath } = await uploadResponse.json();
 
-      // Upload file directly to object storage
+      // Upload file directly to object storage using signed URL
       const fileUploadResponse = await fetch(uploadURL, {
         method: "PUT",
         body: file,
@@ -66,14 +66,13 @@ export default function Home() {
         throw new Error("Failed to upload file");
       }
 
-      // Create song record in database
+      // Create song record using the permanent object path (not the signed URL)
       const fileType = file.type === "application/pdf" ? "pdf" : "docx";
       const createResponse = await apiRequest("POST", "/api/songs", {
         title,
         fileName: file.name,
-        fileUrl: uploadURL,
+        objectPath,
         fileType,
-        isFavorite: false,
       });
       
       return createResponse.json();

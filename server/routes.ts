@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { insertSongSchema } from "@shared/schema";
+import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const objectStorageService = new ObjectStorageService();
@@ -32,24 +32,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create a new song
+  // Create a new song - validates objectPath on server side
   app.post("/api/songs", async (req, res) => {
     try {
-      const validatedData = insertSongSchema.parse(req.body);
+      const createSongSchema = z.object({
+        title: z.string().min(1),
+        fileName: z.string().min(1),
+        objectPath: z.string().startsWith("/objects/"),
+        fileType: z.enum(["pdf", "docx"]),
+      });
+
+      const validatedData = createSongSchema.parse(req.body);
       
-      // Normalize the file URL to use our object path format
-      const normalizedFileUrl = objectStorageService.normalizeObjectEntityPath(
-        validatedData.fileUrl
-      );
+      // Verify the object exists in storage before creating the song record
+      try {
+        await objectStorageService.getObjectEntityFile(validatedData.objectPath);
+      } catch (error) {
+        if (error instanceof ObjectNotFoundError) {
+          return res.status(400).json({ error: "Uploaded file not found" });
+        }
+        throw error;
+      }
       
       const song = await storage.createSong({
-        ...validatedData,
-        fileUrl: normalizedFileUrl,
+        title: validatedData.title,
+        fileName: validatedData.fileName,
+        fileUrl: validatedData.objectPath,
+        fileType: validatedData.fileType,
+        isFavorite: false,
       });
       
       res.status(201).json(song);
     } catch (error) {
       console.error("Error creating song:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
       res.status(400).json({ error: "Failed to create song" });
     }
   });
@@ -96,11 +114,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get upload URL for object storage
+  // Get upload URL for object storage - returns both signed URL and permanent path
   app.post("/api/objects/upload", async (_req, res) => {
     try {
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
-      res.json({ uploadURL });
+      const { uploadURL, objectPath } = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL, objectPath });
     } catch (error) {
       console.error("Error getting upload URL:", error);
       res.status(500).json({ error: "Failed to get upload URL" });
