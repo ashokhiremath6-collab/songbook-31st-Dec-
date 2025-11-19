@@ -40,14 +40,12 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
   useEffect(() => {
     const calculateOptimalSize = () => {
       if (autoFit && docText && contentRef.current) {
-        const lines = docText.split('\n');
-        const maxLineLength = Math.max(...lines.map(line => line.length));
-        
         const containerWidth = contentRef.current.offsetWidth - 32;
         
-        const charWidth = 0.52;
-        const calculatedSize = Math.floor(containerWidth / (maxLineLength * charWidth));
-        const optimalSize = Math.max(8, Math.min(calculatedSize, 20));
+        const charWidth = 0.6;
+        const targetCharsPerLine = 45;
+        const calculatedSize = Math.floor(containerWidth / (targetCharsPerLine * charWidth));
+        const optimalSize = Math.max(16, Math.min(calculatedSize, 28));
         
         setTextSize(optimalSize);
       }
@@ -267,11 +265,11 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
           ) : (
             <div 
               ref={contentRef}
-              className={`w-full bg-white shadow-lg p-4 md:p-8 ${autoFit ? 'overflow-x-hidden' : 'overflow-x-auto'}`}
+              className="w-full bg-white shadow-lg p-4 md:p-8 overflow-x-auto"
             >
               <pre
                 className="font-mono whitespace-pre leading-relaxed dark:text-gray-900"
-                style={{ fontSize: `${textSize}px` }}
+                style={{ fontSize: `${textSize}px`, lineHeight: '1.6' }}
                 data-testid="doc-content"
               >
                 {docText}
