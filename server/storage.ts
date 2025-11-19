@@ -1,5 +1,7 @@
-import { type Song, type InsertSong } from "@shared/schema";
+import { type Song, type InsertSong, songs } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
   getSongs(): Promise<Song[]>;
@@ -65,4 +67,46 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export class DbStorage implements IStorage {
+  async getSongs(): Promise<Song[]> {
+    return await db.select().from(songs);
+  }
+
+  async getSong(id: string): Promise<Song | undefined> {
+    const result = await db.select().from(songs).where(eq(songs.id, id));
+    return result[0];
+  }
+
+  async createSong(insertSong: InsertSong): Promise<Song> {
+    const result = await db.insert(songs).values(insertSong).returning();
+    return result[0];
+  }
+
+  async updateSong(id: string, updates: Partial<InsertSong>): Promise<Song | undefined> {
+    const result = await db
+      .update(songs)
+      .set(updates)
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteSong(id: string): Promise<boolean> {
+    const result = await db.delete(songs).where(eq(songs.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async toggleFavorite(id: string): Promise<Song | undefined> {
+    const song = await this.getSong(id);
+    if (!song) return undefined;
+    
+    const result = await db
+      .update(songs)
+      .set({ isFavorite: !song.isFavorite })
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+}
+
+export const storage = new DbStorage();
