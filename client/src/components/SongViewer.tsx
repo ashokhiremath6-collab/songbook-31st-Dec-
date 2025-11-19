@@ -268,8 +268,8 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               className="w-full max-w-full bg-white shadow-lg p-4 md:p-8"
             >
               <pre
-                className="font-mono whitespace-pre-wrap break-words leading-relaxed dark:text-gray-900 max-w-full overflow-wrap-anywhere"
-                style={{ fontSize: `${textSize}px`, lineHeight: '1.6', wordBreak: 'break-word' }}
+                className="font-mono whitespace-pre-wrap break-words dark:text-gray-900 max-w-full overflow-wrap-anywhere"
+                style={{ fontSize: `${textSize}px`, lineHeight: '1.3', wordBreak: 'break-word' }}
                 data-testid="doc-content"
               >
                 {docText}
