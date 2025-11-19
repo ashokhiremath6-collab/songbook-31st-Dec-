@@ -92,7 +92,14 @@ Preferred communication style: Simple, everyday language.
 
 **Supported File Types**
 - PDF files for in-browser viewing via react-pdf (using PDF.js)
-- DOCX files with download-only capability (no browser preview)
+- DOCX files with in-browser text viewer using mammoth for raw text extraction
+  - Auto-fit text sizing: Automatically calculates optimal font size (16-28px range) based on viewport width
+  - Manual text controls: +/- buttons for manual font size adjustment (16-28px range)
+  - Responsive sizing: ResizeObserver + window resize/orientation listeners for live recalculation
+  - Text wrapping: Uses `whitespace-pre-wrap` with `break-words` to prevent horizontal scrolling
+  - User chose Option B: Large readable text (16-28px) with natural line wrapping, accepting that chord alignment may be affected when lyrics wrap across lines
+  - Optimized for live performance: No horizontal scrolling required (hands busy playing instrument)
+- Audio backing tracks (MP3/WAV/M4A/OGG) with HTML5 player in both PDF and DOCX viewers
 
 ### External Dependencies
 
