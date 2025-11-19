@@ -43,7 +43,7 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
         const containerWidth = contentRef.current.offsetWidth - 32;
         
         const charWidth = 0.6;
-        const targetCharsPerLine = 45;
+        const targetCharsPerLine = 70;
         const calculatedSize = Math.floor(containerWidth / (targetCharsPerLine * charWidth));
         const optimalSize = Math.max(16, Math.min(calculatedSize, 28));
         
@@ -268,8 +268,8 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               className="w-full max-w-full bg-white shadow-lg p-4 md:p-8"
             >
               <pre
-                className="font-mono whitespace-pre-wrap break-words dark:text-gray-900 max-w-full overflow-wrap-anywhere"
-                style={{ fontSize: `${textSize}px`, lineHeight: '1.3', wordBreak: 'break-word' }}
+                className="font-mono whitespace-pre-wrap dark:text-gray-900 max-w-full"
+                style={{ fontSize: `${textSize}px`, lineHeight: '1.3' }}
                 data-testid="doc-content"
               >
                 {docText}
