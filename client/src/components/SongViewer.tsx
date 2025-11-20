@@ -331,19 +331,19 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
             >
               <div
                 className="font-mono dark:text-gray-900"
-                style={{ fontSize: `${textSize}px`, lineHeight: '1.6' }}
+                style={{ fontSize: `${textSize}px`, lineHeight: '1.3' }}
                 data-testid="doc-content"
               >
                 {parseDocumentLines(docText).map((line, lineIndex) => {
                   if (line.type === 'lyric' && line.atoms && line.atoms.length > 0) {
-                    // Calculate space needed for chords above (chord font size + line height + margin)
-                    const chordHeight = Math.max(12, textSize - 2) * 1.2 + 4;
+                    // Calculate space needed for chords above (chord font size + line height + minimal margin)
+                    const chordHeight = Math.max(12, textSize - 2) * 1.2 + 2;
                     
                     // Render lyric line with per-character chord mapping
                     return (
                       <div 
                         key={lineIndex} 
-                        className="flex flex-wrap mb-2" 
+                        className="flex flex-wrap mb-0.5" 
                         style={{ 
                           gap: '0'
                         }}
@@ -383,9 +383,9 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
                       </div>
                     );
                   } else {
-                    // Regular text line
+                    // Regular text line (section headers, empty lines, etc.)
                     return (
-                      <div key={lineIndex} className="whitespace-pre-wrap break-words mb-1">
+                      <div key={lineIndex} className="whitespace-pre-wrap break-words mb-0.5">
                         {line.content || '\u00A0'}
                       </div>
                     );
