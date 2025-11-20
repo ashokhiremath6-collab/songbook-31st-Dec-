@@ -37,25 +37,18 @@ export default function SongList({
 
   return (
     <ScrollArea className="h-full">
-      <div className="pb-4">
+      <div>
         {letters.map((letter) => (
           <div key={letter} data-testid={`section-${letter}`}>
-            <div className="sticky top-0 z-10 bg-sidebar px-4 py-2 border-b border-sidebar-border">
-              <h3 className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-                {letter}
-              </h3>
-            </div>
-            <div>
-              {groupedSongs[letter].map((song) => (
-                <SongListItem
-                  key={song.id}
-                  song={song}
-                  isActive={song.id === activeSongId}
-                  onSelect={onSelectSong}
-                  onToggleFavorite={onToggleFavorite}
-                />
-              ))}
-            </div>
+            {groupedSongs[letter].map((song) => (
+              <SongListItem
+                key={song.id}
+                song={song}
+                isActive={song.id === activeSongId}
+                onSelect={onSelectSong}
+                onToggleFavorite={onToggleFavorite}
+              />
+            ))}
           </div>
         ))}
       </div>

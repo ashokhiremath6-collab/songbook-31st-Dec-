@@ -298,7 +298,8 @@ export default function Home() {
         {selectedSong ? (
           <SongViewer 
             song={selectedSong} 
-            onDelete={handleDelete} 
+            onDelete={handleDelete}
+            onToggleFavorite={handleToggleFavorite}
             onBack={() => setSelectedSong(null)}
           />
         ) : songs.length === 0 ? (

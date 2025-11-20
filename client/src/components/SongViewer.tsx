@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -156,10 +156,11 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
 interface SongViewerProps {
   song: Song;
   onDelete: (songId: string) => void;
+  onToggleFavorite: (songId: string) => void;
   onBack: () => void;
 }
 
-export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) {
+export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }: SongViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
@@ -496,6 +497,15 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
             <a href={song.fileUrl} download={song.fileName}>
               <Download className="h-4 w-4" />
             </a>
+          </Button>
+
+          <Button
+            size="icon"
+            variant={song.isFavorite ? "default" : "outline"}
+            onClick={() => onToggleFavorite(song.id)}
+            data-testid="button-toggle-favorite"
+          >
+            <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""}`} />
           </Button>
           
           <AlertDialog>

@@ -19,23 +19,23 @@ export default function SongListItem({
     <button
       onClick={() => onSelect(song)}
       data-testid={`button-song-${song.id}`}
-      className={`w-full flex items-center gap-3 px-4 py-3 text-left hover-elevate active-elevate-2 border-b border-border transition-colors ${
+      className={`w-full flex items-center gap-3 px-4 py-2 text-left hover-elevate active-elevate-2 border-b border-border transition-colors ${
         isActive ? "bg-sidebar-accent" : ""
       }`}
     >
-      <div
-        role="button"
-        className={`h-5 w-5 flex-shrink-0 cursor-pointer flex items-center justify-center ${
-          song.isFavorite ? "text-yellow-500" : "text-muted-foreground"
-        }`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleFavorite(song.id);
-        }}
-        data-testid={`button-favorite-${song.id}`}
-      >
-        <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current" : ""}`} />
-      </div>
+      {song.isFavorite && (
+        <div
+          role="button"
+          className="h-5 w-5 flex-shrink-0 cursor-pointer flex items-center justify-center text-red-500"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(song.id);
+          }}
+          data-testid={`button-favorite-${song.id}`}
+        >
+          <Star className="h-4 w-4 fill-current" />
+        </div>
+      )}
 
       <div className="flex-1 min-w-0">
         <p
