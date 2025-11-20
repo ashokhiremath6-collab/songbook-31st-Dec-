@@ -57,42 +57,71 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const nextLine = i < lines.length - 1 ? lines[i + 1] : null;
     
-    if (isChordLine(line) && nextLine && nextLine.trim()) {
-      // This is a chord line with a lyric line below
-      // Extract chord positions by character index
-      const chordMap = new Map<number, string>();
-      let currentPos = 0;
-      const parts = line.split(/(\s+)/); // Split but keep whitespace
+    const isChord = isChordLine(line);
+    
+    if (isChord) {
+      // This is a chord line - look for the next non-empty line as lyrics
+      let lyricLineIndex = i + 1;
+      let lyricLine: string | null = null;
       
-      for (const part of parts) {
-        if (part.trim() && isChordLine(part.trim())) {
-          chordMap.set(currentPos, part.trim());
+      // Skip empty lines to find the lyric line
+      while (lyricLineIndex < lines.length) {
+        if (lines[lyricLineIndex].trim()) {
+          // Found a non-empty line
+          // Check if it's another chord line or actual lyrics
+          if (!isChordLine(lines[lyricLineIndex])) {
+            lyricLine = lines[lyricLineIndex];
+            break;
+          } else {
+            // It's another chord line, not lyrics
+            break;
+          }
         }
-        currentPos += part.length;
+        lyricLineIndex++;
       }
       
-      // Convert lyric line to character atoms
-      const atoms: CharAtom[] = [];
-      for (let charIdx = 0; charIdx < nextLine.length; charIdx++) {
-        const char = nextLine[charIdx];
-        atoms.push({
-          char,
-          chord: chordMap.get(charIdx),
-          isSpace: char === ' '
+      if (lyricLine) {
+        // Extract chord positions by character index
+        const chordMap = new Map<number, string>();
+        let currentPos = 0;
+        const parts = line.split(/(\s+)/); // Split but keep whitespace
+        
+        for (const part of parts) {
+          if (part.trim() && isChordLine(part.trim())) {
+            chordMap.set(currentPos, part.trim());
+          }
+          currentPos += part.length;
+        }
+        
+        // Convert lyric line to character atoms
+        const atoms: CharAtom[] = [];
+        for (let charIdx = 0; charIdx < lyricLine.length; charIdx++) {
+          const char = lyricLine[charIdx];
+          atoms.push({
+            char,
+            chord: chordMap.get(charIdx),
+            isSpace: char === ' '
+          });
+        }
+        
+        result.push({
+          type: 'lyric',
+          content: lyricLine,
+          atoms
+        });
+        
+        // Skip all lines up to and including the lyric line
+        i = lyricLineIndex;
+      } else {
+        // Chord line without lyrics - render as regular text
+        result.push({
+          type: 'text',
+          content: line
         });
       }
-      
-      result.push({
-        type: 'lyric',
-        content: nextLine,
-        atoms
-      });
-      
-      i++; // Skip the next line since we've processed it
     } else {
-      // Regular text line or chord line without lyrics below
+      // Regular text line
       result.push({
         type: 'text',
         content: line
