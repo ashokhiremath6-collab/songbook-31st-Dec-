@@ -307,33 +307,47 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
               >
                 {parseDocumentLines(docText).map((line, lineIndex) => {
                   if (line.type === 'lyric' && line.atoms && line.atoms.length > 0) {
+                    // Calculate space needed for chords above (chord font size + line height + margin)
+                    const chordHeight = Math.max(12, textSize - 2) * 1.2 + 4;
+                    
                     // Render lyric line with per-character chord mapping
                     return (
-                      <div key={lineIndex} className="flex flex-wrap mb-4" style={{ gap: '0' }}>
+                      <div 
+                        key={lineIndex} 
+                        className="flex flex-wrap mb-2" 
+                        style={{ 
+                          gap: '0'
+                        }}
+                      >
                         {line.atoms.map((atom, atomIndex) => (
                           <div
                             key={atomIndex}
                             className="inline-flex flex-col items-start"
-                            style={{ position: 'relative' }}
+                            style={{ 
+                              width: '1ch',
+                              flex: '0 0 1ch',
+                              position: 'relative',
+                              whiteSpace: 'pre',
+                              paddingTop: `${chordHeight}px`
+                            }}
                           >
-                            {/* Chord above character */}
+                            {/* Chord above character - positioned absolutely so it doesn't affect column width */}
                             {atom.chord && (
                               <div 
-                                className="text-blue-600 font-semibold whitespace-nowrap"
+                                className="text-blue-600 font-semibold whitespace-nowrap absolute"
                                 style={{ 
                                   fontSize: `${Math.max(12, textSize - 2)}px`,
                                   lineHeight: '1.2',
-                                  marginBottom: '2px'
+                                  top: `${chordHeight - (Math.max(12, textSize - 2) * 1.2 + 2)}px`,
+                                  left: '0'
                                 }}
                               >
                                 {atom.chord}
                               </div>
                             )}
-                            {/* Character */}
-                            <div style={{ 
-                              minHeight: atom.chord ? 'auto' : `${Math.max(12, textSize - 2) * 1.2 + 2}px` 
-                            }}>
-                              {atom.char}
+                            {/* Character - render space as nbsp to maintain width */}
+                            <div>
+                              {atom.isSpace ? '\u00A0' : atom.char}
                             </div>
                           </div>
                         ))}
