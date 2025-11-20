@@ -43,10 +43,17 @@ function isChordLine(line: string): boolean {
   return chordCount / parts.length > 0.5;
 }
 
-// Parse document text into structured lines with chord detection
-function parseDocumentLines(text: string): Array<{ type: 'chord' | 'lyric' | 'text', content: string, chordPositions?: Array<{chord: string, position: number}> }> {
+// Character atom for rendering - each character with optional chord above
+interface CharAtom {
+  char: string;
+  chord?: string;
+  isSpace: boolean;
+}
+
+// Parse document text into structured lines with per-character chord mapping
+function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', content: string, atoms?: CharAtom[] }> {
   const lines = text.split('\n');
-  const result: Array<{ type: 'chord' | 'lyric' | 'text', content: string, chordPositions?: Array<{chord: string, position: number}> }> = [];
+  const result: Array<{ type: 'lyric' | 'text', content: string, atoms?: CharAtom[] }> = [];
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -54,22 +61,33 @@ function parseDocumentLines(text: string): Array<{ type: 'chord' | 'lyric' | 'te
     
     if (isChordLine(line) && nextLine && nextLine.trim()) {
       // This is a chord line with a lyric line below
-      // Extract chord positions
-      const chordPositions: Array<{chord: string, position: number}> = [];
+      // Extract chord positions by character index
+      const chordMap = new Map<number, string>();
       let currentPos = 0;
       const parts = line.split(/(\s+)/); // Split but keep whitespace
       
       for (const part of parts) {
         if (part.trim() && isChordLine(part.trim())) {
-          chordPositions.push({ chord: part.trim(), position: currentPos });
+          chordMap.set(currentPos, part.trim());
         }
         currentPos += part.length;
+      }
+      
+      // Convert lyric line to character atoms
+      const atoms: CharAtom[] = [];
+      for (let charIdx = 0; charIdx < nextLine.length; charIdx++) {
+        const char = nextLine[charIdx];
+        atoms.push({
+          char,
+          chord: chordMap.get(charIdx),
+          isSpace: char === ' '
+        });
       }
       
       result.push({
         type: 'lyric',
         content: nextLine,
-        chordPositions
+        atoms
       });
       
       i++; // Skip the next line since we've processed it
