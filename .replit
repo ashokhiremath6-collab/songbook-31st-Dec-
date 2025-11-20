@@ -19,10 +19,6 @@ localPort = 35779
 externalPort = 3002
 
 [[ports]]
-localPort = 35953
-externalPort = 5000
-
-[[ports]]
 localPort = 42211
 externalPort = 3001
 
@@ -33,10 +29,6 @@ externalPort = 3003
 [[ports]]
 localPort = 43955
 externalPort = 3000
-
-[[ports]]
-localPort = 45095
-externalPort = 4200
 
 [env]
 PORT = "5000"
