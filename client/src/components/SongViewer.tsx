@@ -84,11 +84,12 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
       if (lyricLine) {
         // Extract chord positions by character index
         const chordMap = new Map<number, string>();
+        const chordPattern = /^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?$/;
         let currentPos = 0;
         const parts = line.split(/(\s+)/); // Split but keep whitespace
         
         for (const part of parts) {
-          if (part.trim() && isChordLine(part.trim())) {
+          if (part.trim() && chordPattern.test(part.trim())) {
             chordMap.set(currentPos, part.trim());
           }
           currentPos += part.length;
