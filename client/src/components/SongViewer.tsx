@@ -129,7 +129,28 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
     }
   }
   
-  return result;
+  // Auto-detect and collapse excessive vertical spacing by removing consecutive empty lines
+  // Keep at most one empty line between content sections
+  const optimized: typeof result = [];
+  let consecutiveEmpty = 0;
+  
+  for (const item of result) {
+    const isEmpty = !item.content.trim();
+    
+    if (isEmpty) {
+      consecutiveEmpty++;
+      // Only keep the first empty line in a sequence (for section spacing)
+      if (consecutiveEmpty === 1) {
+        optimized.push(item);
+      }
+      // Skip additional consecutive empty lines to reduce vertical spacing
+    } else {
+      consecutiveEmpty = 0;
+      optimized.push(item);
+    }
+  }
+  
+  return optimized;
 }
 
 interface SongViewerProps {
