@@ -54,19 +54,90 @@ interface CharAtom {
 function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', content: string, atoms?: CharAtom[] }> {
   const lines = text.split('\n');
   const result: Array<{ type: 'lyric' | 'text', content: string, atoms?: CharAtom[] }> = [];
-  
-  console.log("=== PARSING LINES ===");
+  const chordPattern = /^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?$/;
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     
-    console.log(`Line ${i}: "${line}"`);
+    // Check if line contains chords mixed with lyrics (e.g., "Am        EmLike somebody else")
+    // Pattern: starts with chords, then has a chord directly followed by non-space text
+    const hasMixedContent = /[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?[a-z]/i.test(line);
+    
+    if (hasMixedContent) {
+      // Extract chords and lyrics from mixed line
+      // Strategy: Find where the lyrics start (after the last chord that's followed by text)
+      let chordPositions: Array<{ pos: number, chord: string }> = [];
+      let lyricStart = -1;
+      let currentPos = 0;
+      
+      // Parse character by character to find chords and where lyrics begin
+      let i_char = 0;
+      while (i_char < line.length) {
+        // Skip spaces
+        if (line[i_char] === ' ') {
+          currentPos++;
+          i_char++;
+          continue;
+        }
+        
+        // Try to match a chord at this position
+        let chordMatch = line.substring(i_char).match(/^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?/);
+        if (chordMatch) {
+          const chord = chordMatch[0];
+          const nextChar = line[i_char + chord.length];
+          
+          // Check if this chord is followed by a letter (meaning lyrics start here)
+          if (nextChar && /[a-z]/i.test(nextChar)) {
+            // This is the last chord before lyrics
+            chordPositions.push({ pos: currentPos, chord });
+            lyricStart = i_char + chord.length;
+            break;
+          } else {
+            // Regular chord followed by space or end
+            chordPositions.push({ pos: currentPos, chord });
+            i_char += chord.length;
+            currentPos += chord.length;
+          }
+        } else {
+          // Not a chord, must be start of lyrics
+          lyricStart = i_char;
+          break;
+        }
+      }
+      
+      if (lyricStart >= 0) {
+        const lyricText = line.substring(lyricStart);
+        
+        // Build chord map for the lyric text
+        const chordMap = new Map<number, string>();
+        for (const { pos, chord } of chordPositions) {
+          chordMap.set(pos, chord);
+        }
+        
+        // Convert lyric line to character atoms
+        const atoms: CharAtom[] = [];
+        for (let charIdx = 0; charIdx < lyricText.length; charIdx++) {
+          const char = lyricText[charIdx];
+          atoms.push({
+            char,
+            chord: chordMap.get(charIdx),
+            isSpace: char === ' '
+          });
+        }
+        
+        result.push({
+          type: 'lyric',
+          content: lyricText,
+          atoms
+        });
+        continue;
+      }
+    }
     
     const isChord = isChordLine(line);
-    console.log(`  Is chord line: ${isChord}`);
     
     if (isChord) {
-      // This is a chord line - look for the next non-empty line as lyrics
+      // This is a pure chord line - look for the next non-empty line as lyrics
       let lyricLineIndex = i + 1;
       let lyricLine: string | null = null;
       
@@ -75,7 +146,7 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
         if (lines[lyricLineIndex].trim()) {
           // Found a non-empty line
           // Check if it's another chord line or actual lyrics
-          if (!isChordLine(lines[lyricLineIndex])) {
+          if (!isChordLine(lines[lyricLineIndex]) && !/[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?[a-z]/i.test(lines[lyricLineIndex])) {
             lyricLine = lines[lyricLineIndex];
             break;
           } else {
@@ -89,7 +160,6 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
       if (lyricLine) {
         // Extract chord positions by character index
         const chordMap = new Map<number, string>();
-        const chordPattern = /^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?$/;
         let currentPos = 0;
         const parts = line.split(/(\s+)/); // Split but keep whitespace
         
@@ -199,9 +269,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           return mammoth.extractRawText({ arrayBuffer });
         })
         .then((result) => {
-          console.log("=== RAW DOCX TEXT ===");
-          console.log(result.value);
-          console.log("=== END RAW TEXT ===");
           setDocText(result.value);
           setIsLoadingDoc(false);
         })
