@@ -306,42 +306,36 @@ export default function SongViewer({ song, onDelete, onBack }: SongViewerProps) 
                 data-testid="doc-content"
               >
                 {parseDocumentLines(docText).map((line, lineIndex) => {
-                  if (line.type === 'lyric' && line.chordPositions && line.chordPositions.length > 0) {
-                    // Render lyric line with chords above as inline segments
-                    const content = line.content;
-                    const chords = line.chordPositions.sort((a, b) => a.position - b.position);
-                    
-                    // Split content into segments at chord positions
-                    const segments: Array<{ text: string; chord?: string }> = [];
-                    let lastPos = 0;
-                    
-                    chords.forEach((chord, idx) => {
-                      // Add text before this chord
-                      if (chord.position > lastPos) {
-                        segments.push({ text: content.substring(lastPos, chord.position) });
-                      }
-                      
-                      // Add segment with chord
-                      const nextPos = idx < chords.length - 1 ? chords[idx + 1].position : content.length;
-                      segments.push({
-                        text: content.substring(chord.position, nextPos),
-                        chord: chord.chord
-                      });
-                      
-                      lastPos = nextPos;
-                    });
-                    
+                  if (line.type === 'lyric' && line.atoms && line.atoms.length > 0) {
+                    // Render lyric line with per-character chord mapping
                     return (
-                      <div key={lineIndex} className="mb-4 flex flex-wrap items-end">
-                        {segments.map((segment, segIndex) => (
-                          <span key={segIndex} className="inline-block relative" style={{ whiteSpace: 'pre' }}>
-                            {segment.chord && (
-                              <span className="absolute -top-6 left-0 text-blue-600 font-semibold text-sm whitespace-nowrap">
-                                {segment.chord}
-                              </span>
+                      <div key={lineIndex} className="flex flex-wrap mb-4" style={{ gap: '0' }}>
+                        {line.atoms.map((atom, atomIndex) => (
+                          <div
+                            key={atomIndex}
+                            className="inline-flex flex-col items-start"
+                            style={{ position: 'relative' }}
+                          >
+                            {/* Chord above character */}
+                            {atom.chord && (
+                              <div 
+                                className="text-blue-600 font-semibold whitespace-nowrap"
+                                style={{ 
+                                  fontSize: `${Math.max(12, textSize - 2)}px`,
+                                  lineHeight: '1.2',
+                                  marginBottom: '2px'
+                                }}
+                              >
+                                {atom.chord}
+                              </div>
                             )}
-                            <span>{segment.text}</span>
-                          </span>
+                            {/* Character */}
+                            <div style={{ 
+                              minHeight: atom.chord ? 'auto' : `${Math.max(12, textSize - 2) * 1.2 + 2}px` 
+                            }}>
+                              {atom.char}
+                            </div>
+                          </div>
                         ))}
                       </div>
                     );
