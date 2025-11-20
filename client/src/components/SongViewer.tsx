@@ -55,10 +55,15 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
   const lines = text.split('\n');
   const result: Array<{ type: 'lyric' | 'text', content: string, atoms?: CharAtom[] }> = [];
   
+  console.log("=== PARSING LINES ===");
+  
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     
+    console.log(`Line ${i}: "${line}"`);
+    
     const isChord = isChordLine(line);
+    console.log(`  Is chord line: ${isChord}`);
     
     if (isChord) {
       // This is a chord line - look for the next non-empty line as lyrics
@@ -194,6 +199,9 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           return mammoth.extractRawText({ arrayBuffer });
         })
         .then((result) => {
+          console.log("=== RAW DOCX TEXT ===");
+          console.log(result.value);
+          console.log("=== END RAW TEXT ===");
           setDocText(result.value);
           setIsLoadingDoc(false);
         })
