@@ -59,47 +59,45 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     
-    // Check if line contains chords mixed with lyrics (e.g., "Am        EmLike somebody else")
-    // Pattern: starts with chords, then has a chord directly followed by non-space text
-    const hasMixedContent = /[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?[a-z]/i.test(line);
+    // Check if line has chords and non-chord text
+    // Could be: "Am        EmLike somebody" or "Gm      Dm      Oh how could this be"
+    const hasChord = chordPattern.test(line.split(/\s+/)[0]);
+    const hasNonChordText = /[a-z]{2,}/i.test(line); // At least 2 letters in a row = likely lyrics
     
-    if (hasMixedContent) {
-      // Extract chords and lyrics from mixed line
-      // Strategy: Find where the lyrics start (after the last chord that's followed by text)
+    if (hasChord && hasNonChordText) {
+      // Parse line character by character to extract chords and find lyric start
       let chordPositions: Array<{ pos: number, chord: string }> = [];
       let lyricStart = -1;
-      let currentPos = 0;
-      
-      // Parse character by character to find chords and where lyrics begin
       let i_char = 0;
+      
       while (i_char < line.length) {
         // Skip spaces
         if (line[i_char] === ' ') {
-          currentPos++;
           i_char++;
           continue;
         }
         
         // Try to match a chord at this position
-        let chordMatch = line.substring(i_char).match(/^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?/);
+        const chordMatch = line.substring(i_char).match(/^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?/);
         if (chordMatch) {
           const chord = chordMatch[0];
-          const nextChar = line[i_char + chord.length];
+          const chordEndIdx = i_char + chord.length;
+          const nextChar = line[chordEndIdx];
           
-          // Check if this chord is followed by a letter (meaning lyrics start here)
-          if (nextChar && /[a-z]/i.test(nextChar)) {
-            // This is the last chord before lyrics
-            chordPositions.push({ pos: currentPos, chord });
-            lyricStart = i_char + chord.length;
+          // Record this chord's position
+          chordPositions.push({ pos: i_char, chord });
+          
+          // Check if lyrics start immediately after this chord (no space)
+          if (nextChar && nextChar !== ' ') {
+            // Lyrics start here
+            lyricStart = chordEndIdx;
             break;
           } else {
-            // Regular chord followed by space or end
-            chordPositions.push({ pos: currentPos, chord });
-            i_char += chord.length;
-            currentPos += chord.length;
+            // Continue looking for more chords
+            i_char = chordEndIdx;
           }
         } else {
-          // Not a chord, must be start of lyrics
+          // Hit something that's not a chord - lyrics must start here
           lyricStart = i_char;
           break;
         }
@@ -108,10 +106,17 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
       if (lyricStart >= 0) {
         const lyricText = line.substring(lyricStart);
         
-        // Build chord map for the lyric text
+        // Build chord map - map each chord to its position relative to lyric start
         const chordMap = new Map<number, string>();
         for (const { pos, chord } of chordPositions) {
-          chordMap.set(pos, chord);
+          // Position relative to where lyrics start
+          const relativePos = pos - lyricStart;
+          if (relativePos >= 0) {
+            chordMap.set(relativePos, chord);
+          } else {
+            // Chord is before lyric start - map it to position 0
+            chordMap.set(0, chord);
+          }
         }
         
         // Convert lyric line to character atoms
