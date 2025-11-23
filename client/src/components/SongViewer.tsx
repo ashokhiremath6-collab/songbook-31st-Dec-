@@ -378,7 +378,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             <Button
               size="icon"
               variant="outline"
-              onClick={() => adjustScrollSpeed(-10)}
+              onClick={() => adjustScrollSpeed(-5)}
               disabled={scrollSpeed <= 10}
               data-testid="button-scroll-slower"
               title="Slower"
@@ -393,7 +393,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             <Button
               size="icon"
               variant="outline"
-              onClick={() => adjustScrollSpeed(10)}
+              onClick={() => adjustScrollSpeed(5)}
               disabled={scrollSpeed >= 200}
               data-testid="button-scroll-faster"
               title="Faster"
@@ -644,7 +644,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           <Button
             size="icon"
             variant="outline"
-            onClick={() => adjustScrollSpeed(-10)}
+            onClick={() => adjustScrollSpeed(-5)}
             disabled={scrollSpeed <= 10}
             data-testid="button-scroll-slower"
             title="Slower"
@@ -659,7 +659,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           <Button
             size="icon"
             variant="outline"
-            onClick={() => adjustScrollSpeed(10)}
+            onClick={() => adjustScrollSpeed(5)}
             disabled={scrollSpeed >= 200}
             data-testid="button-scroll-faster"
             title="Faster"
