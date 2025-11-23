@@ -436,85 +436,89 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {/* Auto-scroll controls */}
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={toggleAutoScroll}
-              data-testid="button-auto-scroll-toggle"
-              title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
-              className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
-            >
-              {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            </Button>
-            
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => adjustScrollSpeed(-5)}
-              disabled={scrollSpeed <= 10}
-              data-testid="button-scroll-slower"
-              title="Slower"
-            >
-              <Minus className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={toggleAutoScroll}
+                data-testid="button-auto-scroll-toggle"
+                title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
+                className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
+              >
+                {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              </Button>
+              
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => adjustScrollSpeed(-5)}
+                disabled={scrollSpeed <= 10}
+                data-testid="button-scroll-slower"
+                title="Slower scroll"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
 
-            <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">
-              {scrollSpeed}
-            </Badge>
+              <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">
+                {scrollSpeed}
+              </Badge>
 
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => adjustScrollSpeed(5)}
-              disabled={scrollSpeed >= 200}
-              data-testid="button-scroll-faster"
-              title="Faster"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
-            
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={resetToDefaultSpeed}
-              data-testid="button-reset-scroll-speed"
-              title="Reset to default speed"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </Button>
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => adjustScrollSpeed(5)}
+                disabled={scrollSpeed >= 200}
+                data-testid="button-scroll-faster"
+                title="Faster scroll"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+              
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={resetToDefaultSpeed}
+                data-testid="button-reset-scroll-speed"
+                title="Reset to default speed"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </Button>
+            </div>
 
-            <div className="h-6 w-px bg-border mx-2" />
+            <div className="h-6 w-px bg-border" />
 
             {/* Line spacing controls */}
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => adjustLineSpacing(-1)}
-              disabled={lineSpacing <= 8}
-              data-testid="button-spacing-decrease"
-              title="Decrease spacing"
-            >
-              <Minus className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => adjustLineSpacing(-1)}
+                disabled={lineSpacing <= 8}
+                data-testid="button-spacing-decrease"
+                title="Less spacing"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
 
-            <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-line-spacing">
-              {(lineSpacing / 10).toFixed(1)}
-            </Badge>
+              <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-line-spacing">
+                {(lineSpacing / 10).toFixed(1)}
+              </Badge>
 
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => adjustLineSpacing(1)}
-              disabled={lineSpacing >= 30}
-              data-testid="button-spacing-increase"
-              title="Increase spacing"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => adjustLineSpacing(1)}
+                disabled={lineSpacing >= 30}
+                data-testid="button-spacing-increase"
+                title="More spacing"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
 
-            <div className="h-6 w-px bg-border mx-2" />
+            <div className="h-6 w-px bg-border" />
             
             <Button
               size="icon"
