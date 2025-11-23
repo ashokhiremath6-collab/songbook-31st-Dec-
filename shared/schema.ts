@@ -14,6 +14,7 @@ export const songs = pgTable("songs", {
   audioFileUrl: text("audio_file_url").default(sql`null`),
   audioFileType: text("audio_file_type").default(sql`null`), // "mp3", "wav", "m4a", etc.
   scrollSpeed: integer("scroll_speed").notNull().default(50), // pixels per second for auto-scroll
+  lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (default 1.3)
 });
 
 export const insertSongSchema = createInsertSchema(songs).omit({

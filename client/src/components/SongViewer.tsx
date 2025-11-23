@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -174,6 +174,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [starBlink, setStarBlink] = useState<boolean>(false);
   const [scrollSpeed, setScrollSpeed] = useState<number>(song.scrollSpeed || 50);
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
+  const [lineSpacing, setLineSpacing] = useState<number>(song.lineSpacing || 13);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
@@ -302,6 +303,24 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       });
     } catch (error) {
       console.error("Failed to save scroll speed:", error);
+    }
+  };
+
+  // Adjust line spacing
+  const adjustLineSpacing = (delta: number) => {
+    const newSpacing = Math.max(8, Math.min(30, lineSpacing + delta));
+    setLineSpacing(newSpacing);
+    saveLineSpacing(newSpacing);
+  };
+
+  // Save line spacing to database
+  const saveLineSpacing = async (spacing: number) => {
+    try {
+      await apiRequest("POST", `/api/songs/${song.id}/line-spacing`, {
+        lineSpacing: spacing,
+      });
+    } catch (error) {
+      console.error("Failed to save line spacing:", error);
     }
   };
 
@@ -467,6 +486,35 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             </Button>
 
             <div className="h-6 w-px bg-border mx-2" />
+
+            {/* Line spacing controls */}
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => adjustLineSpacing(-1)}
+              disabled={lineSpacing <= 8}
+              data-testid="button-spacing-decrease"
+              title="Decrease spacing"
+            >
+              <Minus className="h-4 w-4" />
+            </Button>
+
+            <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-line-spacing">
+              {(lineSpacing / 10).toFixed(1)}
+            </Badge>
+
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => adjustLineSpacing(1)}
+              disabled={lineSpacing >= 30}
+              data-testid="button-spacing-increase"
+              title="Increase spacing"
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+
+            <div className="h-6 w-px bg-border mx-2" />
             
             <Button
               size="icon"
@@ -554,7 +602,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             >
               <div
                 className="font-mono dark:text-gray-900"
-                style={{ fontSize: `${textSize}px`, lineHeight: '1.3' }}
+                style={{ fontSize: `${textSize}px`, lineHeight: `${lineSpacing / 10}` }}
                 data-testid="doc-content"
               >
                 {parseDocumentLines(docText).map((line, lineIndex) => {

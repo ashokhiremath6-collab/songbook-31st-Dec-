@@ -177,6 +177,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update line spacing
+  app.post("/api/songs/:id/line-spacing", async (req, res) => {
+    try {
+      const lineSpacingSchema = z.object({
+        lineSpacing: z.number().int().min(8).max(30),
+      });
+      const { lineSpacing } = lineSpacingSchema.parse(req.body);
+      
+      const song = await storage.updateLineSpacing(req.params.id, lineSpacing);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating line spacing:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid line spacing", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update line spacing" });
+    }
+  });
+
   // Delete a song
   app.delete("/api/songs/:id", async (req, res) => {
     try {
