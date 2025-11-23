@@ -287,6 +287,16 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                 <Download className="h-4 w-4" />
               </a>
             </Button>
+
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => onToggleFavorite(song.id)}
+              data-testid="button-toggle-favorite"
+              className={song.isFavorite ? "border-red-500" : ""}
+            >
+              <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""}`} />
+            </Button>
             
             <AlertDialog>
               <AlertDialogTrigger asChild>
