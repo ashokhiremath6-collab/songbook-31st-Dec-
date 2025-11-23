@@ -179,6 +179,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const lastScrollTimeRef = useRef<number>(0);
   const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
   const accumulatedScrollRef = useRef<number>(0);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -341,6 +342,41 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     };
   }, [isAutoScrolling, song.id, song.fileType]);
 
+  // Auto-start scrolling when backing track plays
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const handleAudioPlay = () => {
+      // Start auto-scroll when audio plays
+      if (!isAutoScrolling) {
+        lastScrollTimeRef.current = performance.now();
+        accumulatedScrollRef.current = 0;
+        setIsAutoScrolling(true);
+      }
+    };
+
+    const handleAudioPause = () => {
+      // Pause auto-scroll when audio pauses
+      if (isAutoScrolling) {
+        setIsAutoScrolling(false);
+        if (autoScrollRef.current) {
+          cancelAnimationFrame(autoScrollRef.current);
+          autoScrollRef.current = null;
+        }
+        accumulatedScrollRef.current = 0;
+      }
+    };
+
+    audio.addEventListener('play', handleAudioPlay);
+    audio.addEventListener('pause', handleAudioPause);
+
+    return () => {
+      audio.removeEventListener('play', handleAudioPlay);
+      audio.removeEventListener('pause', handleAudioPause);
+    };
+  }, [isAutoScrolling]);
+
   if (song.fileType === "docx") {
     return (
       <div className="flex flex-col h-full">
@@ -348,6 +384,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         {song.audioFileUrl && (
           <div className="px-6 py-3 border-b border-border bg-muted/30">
             <audio 
+              ref={audioRef}
               controls 
               className="w-full" 
               data-testid="audio-player"
@@ -591,6 +628,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       {song.audioFileUrl && (
         <div className="px-6 py-3 border-b border-border bg-muted/30">
           <audio 
+            ref={audioRef}
             controls 
             className="w-full" 
             data-testid="audio-player"
