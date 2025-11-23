@@ -324,7 +324,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       container.removeEventListener('wheel', handleManualScroll);
       container.removeEventListener('touchmove', handleManualScroll);
     };
-  }, [isAutoScrolling]);
+  }, [isAutoScrolling, song.id, song.fileType]);
 
   if (song.fileType === "docx") {
     return (
@@ -492,7 +492,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto bg-muted/30 p-6">
+        <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 p-6">
           {isLoadingDoc ? (
             <div className="flex items-center justify-center h-full">
               <p className="text-muted-foreground">Loading Word document...</p>
@@ -521,7 +521,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             </div>
           ) : (
             <div 
-              ref={contentRef}
               className="w-full max-w-full bg-white shadow-lg p-4 md:p-8"
             >
               <div
@@ -653,6 +652,59 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           >
             <ZoomIn className="h-4 w-4" />
           </Button>
+
+          <div className="h-6 w-px bg-border mx-2" />
+            
+          {/* Auto-scroll controls */}
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={toggleAutoScroll}
+            data-testid="button-auto-scroll-toggle"
+            title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
+            className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
+          >
+            {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </Button>
+          
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustScrollSpeed(-10)}
+            disabled={scrollSpeed <= 10}
+            data-testid="button-scroll-slower"
+            title="Slower"
+          >
+            <Minus className="h-4 w-4" />
+          </Button>
+
+          <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">
+            {scrollSpeed}
+          </Badge>
+
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustScrollSpeed(10)}
+            disabled={scrollSpeed >= 200}
+            data-testid="button-scroll-faster"
+            title="Faster"
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
+          
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={resetToDefaultSpeed}
+            data-testid="button-reset-scroll-speed"
+            title="Reset to default speed"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+
+          <div className="h-6 w-px bg-border mx-2" />
+
           <Button
             size="icon"
             variant="outline"
@@ -714,7 +766,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-muted/30 flex items-start justify-center p-6">
+      <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 flex items-start justify-center p-6">
         <div className="bg-white shadow-lg">
           <Document
             file={song.fileUrl}
