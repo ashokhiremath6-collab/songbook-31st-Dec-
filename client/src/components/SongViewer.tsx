@@ -177,6 +177,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
+  const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -229,6 +230,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     onToggleFavorite(song.id);
   };
 
+  // Keep scrollSpeedRef in sync with scrollSpeed state
+  useEffect(() => {
+    scrollSpeedRef.current = scrollSpeed;
+  }, [scrollSpeed]);
+
   // Auto-scroll logic
   const performAutoScroll = () => {
     const container = contentRef.current;
@@ -239,7 +245,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     lastScrollTimeRef.current = currentTime;
 
     // Calculate scroll amount based on speed (pixels per second)
-    const scrollAmount = (scrollSpeed * deltaTime) / 1000;
+    const scrollAmount = (scrollSpeedRef.current * deltaTime) / 1000;
     container.scrollTop += scrollAmount;
 
     // Continue animation
