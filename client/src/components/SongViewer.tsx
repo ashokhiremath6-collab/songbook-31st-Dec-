@@ -178,6 +178,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
   const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
+  const accumulatedScrollRef = useRef<number>(0);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -246,7 +247,16 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
     // Calculate scroll amount based on speed (pixels per second)
     const scrollAmount = (scrollSpeedRef.current * deltaTime) / 1000;
-    container.scrollTop += scrollAmount;
+    
+    // Accumulate fractional pixels for smooth low-speed scrolling
+    accumulatedScrollRef.current += scrollAmount;
+    
+    // Only scroll when we have at least 1 whole pixel accumulated
+    if (accumulatedScrollRef.current >= 1) {
+      const pixelsToScroll = Math.floor(accumulatedScrollRef.current);
+      container.scrollTop += pixelsToScroll;
+      accumulatedScrollRef.current -= pixelsToScroll;
+    }
 
     // Continue animation
     autoScrollRef.current = requestAnimationFrame(performAutoScroll);
@@ -261,9 +271,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         autoScrollRef.current = null;
       }
       setIsAutoScrolling(false);
+      accumulatedScrollRef.current = 0; // Reset accumulator
     } else {
       // Start scrolling
       lastScrollTimeRef.current = performance.now();
+      accumulatedScrollRef.current = 0; // Reset accumulator
       setIsAutoScrolling(true);
     }
   };
