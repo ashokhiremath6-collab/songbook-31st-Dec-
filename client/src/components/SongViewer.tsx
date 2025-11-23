@@ -169,6 +169,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
   const [docError, setDocError] = useState<string>("");
   const [textSize, setTextSize] = useState<number>(18);
+  const [starBlink, setStarBlink] = useState<boolean>(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -215,6 +216,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
   const handleZoomIn = () => setScale((prev) => Math.min(prev + 0.2, 2.5));
   const handleZoomOut = () => setScale((prev) => Math.max(prev - 0.2, 0.5));
+
+  const handleStarClick = () => {
+    setStarBlink(true);
+    setTimeout(() => setStarBlink(false), 300);
+    onToggleFavorite(song.id);
+  };
 
   if (song.fileType === "docx") {
     return (
@@ -291,11 +298,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             <Button
               size="icon"
               variant="outline"
-              onClick={() => onToggleFavorite(song.id)}
+              onClick={handleStarClick}
               data-testid="button-toggle-favorite"
-              className={song.isFavorite ? "border-red-500" : ""}
+              className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
             >
-              <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""}`} />
+              <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
             </Button>
             
             <AlertDialog>
@@ -513,11 +520,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           <Button
             size="icon"
             variant="outline"
-            onClick={() => onToggleFavorite(song.id)}
+            onClick={handleStarClick}
             data-testid="button-toggle-favorite"
-            className={song.isFavorite ? "border-red-500" : ""}
+            className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
           >
-            <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""}`} />
+            <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
           </Button>
           
           <AlertDialog>
