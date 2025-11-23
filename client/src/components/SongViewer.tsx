@@ -173,7 +173,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [textSize, setTextSize] = useState<number>(20);
   const [starBlink, setStarBlink] = useState<boolean>(false);
   const [scrollSpeed, setScrollSpeed] = useState<number>(song.scrollSpeed || 50);
-  const [defaultScrollSpeed, setDefaultScrollSpeed] = useState<number>(song.scrollSpeed || 50);
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
@@ -270,20 +269,18 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     saveScrollSpeed(newSpeed);
   };
 
-  // Reset to default speed
+  // Reset to 50 (default speed)
   const resetToDefaultSpeed = () => {
-    setScrollSpeed(defaultScrollSpeed);
+    setScrollSpeed(50);
+    saveScrollSpeed(50);
   };
 
   // Save scroll speed to database
   const saveScrollSpeed = async (speed: number) => {
     try {
-      const response = await apiRequest("POST", `/api/songs/${song.id}/scroll-speed`, {
+      await apiRequest("POST", `/api/songs/${song.id}/scroll-speed`, {
         scrollSpeed: speed,
       });
-      if (response.ok) {
-        setDefaultScrollSpeed(speed);
-      }
     } catch (error) {
       console.error("Failed to save scroll speed:", error);
     }
