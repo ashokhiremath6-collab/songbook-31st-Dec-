@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,6 +14,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { apiRequest } from "@/lib/queryClient";
 import type { Song } from "@shared/schema";
 import mammoth from "mammoth";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -170,7 +172,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [docError, setDocError] = useState<string>("");
   const [textSize, setTextSize] = useState<number>(18);
   const [starBlink, setStarBlink] = useState<boolean>(false);
+  const [scrollSpeed, setScrollSpeed] = useState<number>(song.scrollSpeed || 50);
+  const [defaultScrollSpeed, setDefaultScrollSpeed] = useState<number>(song.scrollSpeed || 50);
+  const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const autoScrollRef = useRef<number | null>(null);
+  const lastScrollTimeRef = useRef<number>(0);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -222,6 +229,102 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     setTimeout(() => setStarBlink(false), 300);
     onToggleFavorite(song.id);
   };
+
+  // Auto-scroll logic
+  const performAutoScroll = () => {
+    const container = contentRef.current;
+    if (!container || !isAutoScrolling) return;
+
+    const currentTime = performance.now();
+    const deltaTime = currentTime - lastScrollTimeRef.current;
+    lastScrollTimeRef.current = currentTime;
+
+    // Calculate scroll amount based on speed (pixels per second)
+    const scrollAmount = (scrollSpeed * deltaTime) / 1000;
+    container.scrollTop += scrollAmount;
+
+    // Continue animation
+    autoScrollRef.current = requestAnimationFrame(performAutoScroll);
+  };
+
+  // Start/stop auto-scroll
+  const toggleAutoScroll = () => {
+    if (isAutoScrolling) {
+      // Stop scrolling
+      if (autoScrollRef.current) {
+        cancelAnimationFrame(autoScrollRef.current);
+        autoScrollRef.current = null;
+      }
+      setIsAutoScrolling(false);
+    } else {
+      // Start scrolling
+      lastScrollTimeRef.current = performance.now();
+      setIsAutoScrolling(true);
+    }
+  };
+
+  // Adjust scroll speed
+  const adjustScrollSpeed = (delta: number) => {
+    const newSpeed = Math.max(10, Math.min(200, scrollSpeed + delta));
+    setScrollSpeed(newSpeed);
+    saveScrollSpeed(newSpeed);
+  };
+
+  // Reset to default speed
+  const resetToDefaultSpeed = () => {
+    setScrollSpeed(defaultScrollSpeed);
+  };
+
+  // Save scroll speed to database
+  const saveScrollSpeed = async (speed: number) => {
+    try {
+      const response = await apiRequest("POST", `/api/songs/${song.id}/scroll-speed`, {
+        scrollSpeed: speed,
+      });
+      if (response.ok) {
+        setDefaultScrollSpeed(speed);
+      }
+    } catch (error) {
+      console.error("Failed to save scroll speed:", error);
+    }
+  };
+
+  // Effect to handle auto-scroll animation
+  useEffect(() => {
+    if (isAutoScrolling) {
+      lastScrollTimeRef.current = performance.now();
+      autoScrollRef.current = requestAnimationFrame(performAutoScroll);
+    }
+    return () => {
+      if (autoScrollRef.current) {
+        cancelAnimationFrame(autoScrollRef.current);
+      }
+    };
+  }, [isAutoScrolling, scrollSpeed]);
+
+  // Stop auto-scroll when user manually scrolls
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container) return;
+
+    const handleManualScroll = () => {
+      if (isAutoScrolling) {
+        setIsAutoScrolling(false);
+        if (autoScrollRef.current) {
+          cancelAnimationFrame(autoScrollRef.current);
+          autoScrollRef.current = null;
+        }
+      }
+    };
+
+    container.addEventListener('wheel', handleManualScroll);
+    container.addEventListener('touchmove', handleManualScroll);
+
+    return () => {
+      container.removeEventListener('wheel', handleManualScroll);
+      container.removeEventListener('touchmove', handleManualScroll);
+    };
+  }, [isAutoScrolling]);
 
   if (song.fileType === "docx") {
     return (
@@ -283,6 +386,58 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             >
               <Type className="h-5 w-5" />
             </Button>
+
+            <div className="h-6 w-px bg-border mx-2" />
+            
+            {/* Auto-scroll controls */}
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={toggleAutoScroll}
+              data-testid="button-auto-scroll-toggle"
+              title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
+              className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
+            >
+              {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            </Button>
+            
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => adjustScrollSpeed(-10)}
+              disabled={scrollSpeed <= 10}
+              data-testid="button-scroll-slower"
+              title="Slower"
+            >
+              <Minus className="h-4 w-4" />
+            </Button>
+
+            <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">
+              {scrollSpeed}
+            </Badge>
+
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => adjustScrollSpeed(10)}
+              disabled={scrollSpeed >= 200}
+              data-testid="button-scroll-faster"
+              title="Faster"
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+            
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={resetToDefaultSpeed}
+              data-testid="button-reset-scroll-speed"
+              title="Reset to default speed"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </Button>
+
+            <div className="h-6 w-px bg-border mx-2" />
             
             <Button
               size="icon"
