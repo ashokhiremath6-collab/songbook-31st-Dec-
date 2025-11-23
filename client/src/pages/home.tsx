@@ -193,9 +193,9 @@ export default function Home() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      {/* Sidebar - hidden on mobile when song is selected */}
+      {/* Sidebar - hidden when song is selected */}
       <div className={`w-80 flex flex-col border-r border-sidebar-border bg-sidebar ${
-        selectedSong ? "hidden md:flex" : "flex"
+        selectedSong ? "hidden" : "flex"
       }`}>
         {/* Sidebar Header */}
         <div className="p-4 border-b border-sidebar-border">
