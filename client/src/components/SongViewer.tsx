@@ -170,7 +170,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [docText, setDocText] = useState<string>("");
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
   const [docError, setDocError] = useState<string>("");
-  const [textSize, setTextSize] = useState<number>(18);
+  const [textSize, setTextSize] = useState<number>(20);
   const [starBlink, setStarBlink] = useState<boolean>(false);
   const [scrollSpeed, setScrollSpeed] = useState<number>(song.scrollSpeed || 50);
   const [defaultScrollSpeed, setDefaultScrollSpeed] = useState<number>(song.scrollSpeed || 50);
@@ -366,29 +366,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => setTextSize((prev) => Math.max(prev - 2, 12))}
-              disabled={textSize <= 12}
-              data-testid="button-text-smaller"
-              title="Smaller text"
-            >
-              <Type className="h-3 w-3" />
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => setTextSize((prev) => Math.min(prev + 2, 24))}
-              disabled={textSize >= 24}
-              data-testid="button-text-larger"
-              title="Larger text"
-            >
-              <Type className="h-5 w-5" />
-            </Button>
-
-            <div className="h-6 w-px bg-border mx-2" />
-            
             {/* Auto-scroll controls */}
             <Button
               size="icon"
