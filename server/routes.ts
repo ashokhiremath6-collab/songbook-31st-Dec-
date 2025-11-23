@@ -155,6 +155,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update scroll speed
+  app.post("/api/songs/:id/scroll-speed", async (req, res) => {
+    try {
+      const scrollSpeedSchema = z.object({
+        scrollSpeed: z.number().int().min(10).max(200),
+      });
+      const { scrollSpeed } = scrollSpeedSchema.parse(req.body);
+      
+      const song = await storage.updateScrollSpeed(req.params.id, scrollSpeed);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating scroll speed:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid scroll speed", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update scroll speed" });
+    }
+  });
+
   // Delete a song
   app.delete("/api/songs/:id", async (req, res) => {
     try {

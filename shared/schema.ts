@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, boolean, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -13,6 +13,7 @@ export const songs = pgTable("songs", {
   audioFileName: text("audio_file_name").default(sql`null`),
   audioFileUrl: text("audio_file_url").default(sql`null`),
   audioFileType: text("audio_file_type").default(sql`null`), // "mp3", "wav", "m4a", etc.
+  scrollSpeed: integer("scroll_speed").notNull().default(50), // pixels per second for auto-scroll
 });
 
 export const insertSongSchema = createInsertSchema(songs).omit({

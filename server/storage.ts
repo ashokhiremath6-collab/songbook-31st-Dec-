@@ -10,6 +10,7 @@ export interface IStorage {
   updateSong(id: string, updates: Partial<InsertSong>): Promise<Song | undefined>;
   deleteSong(id: string): Promise<boolean>;
   toggleFavorite(id: string): Promise<Song | undefined>;
+  updateScrollSpeed(id: string, scrollSpeed: number): Promise<Song | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -39,6 +40,7 @@ export class MemStorage implements IStorage {
       audioFileName: insertSong.audioFileName ?? null,
       audioFileUrl: insertSong.audioFileUrl ?? null,
       audioFileType: insertSong.audioFileType ?? null,
+      scrollSpeed: insertSong.scrollSpeed ?? 50,
     };
     this.songs.set(id, song);
     return song;
@@ -62,6 +64,15 @@ export class MemStorage implements IStorage {
     if (!song) return undefined;
     
     const updatedSong = { ...song, isFavorite: !song.isFavorite };
+    this.songs.set(id, updatedSong);
+    return updatedSong;
+  }
+
+  async updateScrollSpeed(id: string, scrollSpeed: number): Promise<Song | undefined> {
+    const song = this.songs.get(id);
+    if (!song) return undefined;
+    
+    const updatedSong = { ...song, scrollSpeed };
     this.songs.set(id, updatedSong);
     return updatedSong;
   }
@@ -103,6 +114,15 @@ export class DbStorage implements IStorage {
     const result = await db
       .update(songs)
       .set({ isFavorite: !song.isFavorite })
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async updateScrollSpeed(id: string, scrollSpeed: number): Promise<Song | undefined> {
+    const result = await db
+      .update(songs)
+      .set({ scrollSpeed })
       .where(eq(songs.id, id))
       .returning();
     return result[0];
