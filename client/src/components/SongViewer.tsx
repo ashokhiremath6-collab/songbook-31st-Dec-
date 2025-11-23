@@ -417,13 +417,13 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
           <div className="flex items-center gap-3">
-            {/* Back button - only visible on mobile */}
+            {/* Back button */}
             <Button
               size="icon"
               variant="ghost"
               onClick={onBack}
-              className="md:hidden"
-              data-testid="button-back-mobile"
+              data-testid="button-back"
+              title="Back to song list"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -694,13 +694,13 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
       <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
         <div className="flex items-center gap-3">
-          {/* Back button - only visible on mobile */}
+          {/* Back button */}
           <Button
             size="icon"
             variant="ghost"
             onClick={onBack}
-            className="md:hidden"
-            data-testid="button-back-mobile"
+            data-testid="button-back"
+            title="Back to song list"
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
