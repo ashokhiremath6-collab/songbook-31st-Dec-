@@ -1,5 +1,4 @@
-import { Star, FileText, FileType } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Star } from "lucide-react";
 import type { Song } from "@shared/schema";
 
 interface SongListItemProps {
@@ -45,24 +44,6 @@ export default function SongListItem({
           {song.title}
         </p>
       </div>
-
-      <Badge
-        variant="secondary"
-        className="flex-shrink-0 text-xs"
-        data-testid={`badge-filetype-${song.id}`}
-      >
-        {song.fileType === "pdf" ? (
-          <>
-            <FileText className="h-3 w-3 mr-1" />
-            PDF
-          </>
-        ) : (
-          <>
-            <FileType className="h-3 w-3 mr-1" />
-            DOC
-          </>
-        )}
-      </Badge>
     </button>
   );
 }
