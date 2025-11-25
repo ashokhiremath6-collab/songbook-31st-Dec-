@@ -199,6 +199,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update transpose (semitones)
+  app.post("/api/songs/:id/transpose", async (req, res) => {
+    try {
+      const transposeSchema = z.object({
+        transpose: z.number().int().min(-12).max(12),
+      });
+      const { transpose } = transposeSchema.parse(req.body);
+      
+      const song = await storage.updateTranspose(req.params.id, transpose);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating transpose:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid transpose value", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update transpose" });
+    }
+  });
+
   // Delete a song
   app.delete("/api/songs/:id", async (req, res) => {
     try {
