@@ -564,39 +564,34 @@ export default function PitchShiftedAudio({
           }
         };
 
-        // Set source
+        // Set source and wait for ready (~1 second buffer for live performance preparation)
         audio.src = audioUrl;
         
-        // For original file (transpose=0), play immediately - browser has likely cached it
-        // For blob URLs, wait briefly for data to be ready
-        if (transpose !== 0) {
-          await new Promise<void>((resolve, reject) => {
-            const timeout = setTimeout(() => resolve(), 500); // Max 500ms wait
-            audio.oncanplay = () => {
-              clearTimeout(timeout);
-              resolve();
-            };
-            audio.onerror = () => {
-              clearTimeout(timeout);
-              reject(new Error("Failed to load audio"));
-            };
-            audio.load();
-          });
-        }
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(() => resolve(), 2000); // Max 2 second wait
+          audio.oncanplaythrough = () => {
+            clearTimeout(timeout);
+            resolve();
+          };
+          audio.onerror = () => {
+            clearTimeout(timeout);
+            reject(new Error("Failed to load audio"));
+          };
+          audio.load();
+        });
 
-        // Set currentTime after src is set
+        // Set currentTime after load
         if (offset > 0) {
           audio.currentTime = offset;
         }
 
-        // Play immediately - don't wait for full buffer
-        await audio.play();
-        console.log("[Audio iOS] HTML5 Audio playing");
-        
-        // Update duration once available
+        // Update duration
         if (audio.duration && isFinite(audio.duration)) {
           setDuration(audio.duration);
         }
+
+        await audio.play();
+        console.log("[Audio iOS] HTML5 Audio playing");
         
         setIsPlaying(true);
         onPlay?.();
