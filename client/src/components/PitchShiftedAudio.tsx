@@ -536,6 +536,18 @@ export default function PitchShiftedAudio({
         source.start(0, offset);
         setIsPlaying(true);
         onPlay?.();
+        
+        // Debug: Check if context time is advancing
+        const startCtxTime = ctx.currentTime;
+        setTimeout(() => {
+          const newCtxTime = audioContextRef.current?.currentTime || 0;
+          const elapsed = newCtxTime - startCtxTime;
+          console.log("[Audio] After 500ms - ctx time advanced:", elapsed.toFixed(3), "seconds");
+          if (isIOSDevice.current) {
+            setDebugStatus(`Playing (dt=${elapsed.toFixed(2)}s)${iosFlag}`);
+          }
+        }, 500);
+        
         setDebugStatus(`Playing${iosFlag}`);
         console.log("[Audio] Playback started successfully");
 
