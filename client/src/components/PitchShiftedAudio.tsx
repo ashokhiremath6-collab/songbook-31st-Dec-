@@ -233,8 +233,8 @@ export default function PitchShiftedAudio({
 
       const st = new SoundTouch(sampleRate);
       
-      // Apply small correction (-2 cents) to compensate for slight sharpness in algorithm
-      const correctedSemitones = semitones - 0.02;
+      // Apply small correction (-3 cents) to compensate for slight sharpness in algorithm
+      const correctedSemitones = semitones - 0.03;
       const pitchRatio = Math.pow(2, correctedSemitones / 12);
       
       // Set all parameters explicitly for accurate pitch shifting
@@ -483,6 +483,9 @@ export default function PitchShiftedAudio({
   
   // iOS: Use original file directly when no pitch shift needed (FAST!)
   // Otherwise use cached MP3 blob
+  // Track current audio URL to avoid reloading same source
+  const currentAudioUrlRef = useRef<string>("");
+  
   const startPlaybackIOS = useCallback(
     async (offset: number = 0) => {
       // Clear any previous error when attempting to play
@@ -491,14 +494,7 @@ export default function PitchShiftedAudio({
       try {
         console.log("[Audio iOS] Starting playback, transpose:", transpose, "offset:", offset);
         
-        // Stop any existing playback first
-        if (html5AudioRef.current) {
-          html5AudioRef.current.pause();
-          html5AudioRef.current.src = "";
-        }
-
         let audioUrl: string;
-        let shouldRevoke = false;
         
         if (transpose === 0) {
           // NO PITCH SHIFT: Use original file directly - instant playback!
@@ -531,56 +527,65 @@ export default function PitchShiftedAudio({
             setIsProcessing(false);
             console.log("[Audio iOS] MP3 encoded and cached, size:", mp3Blob.size);
           }
-          shouldRevoke = false; // Don't revoke cached URLs
         }
 
-        // Create audio element
-        const audio = new Audio();
-        audio.volume = isMuted ? 0 : volume;
-        audio.preload = "auto";
+        // Reuse existing audio element if same URL, otherwise create new one
+        const needsNewAudio = !html5AudioRef.current || currentAudioUrlRef.current !== audioUrl;
         
-        html5AudioRef.current = audio;
-        useHtml5Fallback.current = true;
-
-        // Set up event handlers BEFORE setting src
-        audio.ontimeupdate = () => {
+        if (needsNewAudio) {
+          // Stop any existing playback first
           if (html5AudioRef.current) {
-            setCurrentTime(html5AudioRef.current.currentTime);
+            html5AudioRef.current.pause();
+            html5AudioRef.current.src = "";
           }
-        };
-        
-        audio.onended = () => {
-          console.log("[Audio iOS] Playback ended");
-          setIsPlaying(false);
-          setCurrentTime(0);
-          pauseOffsetRef.current = 0;
-          onPause?.();
-        };
-
-        // Set source and wait for ready (~1 second buffer for live performance preparation)
-        audio.src = audioUrl;
-        
-        await new Promise<void>((resolve, reject) => {
-          const timeout = setTimeout(() => resolve(), 2000); // Max 2 second wait
-          audio.oncanplaythrough = () => {
-            clearTimeout(timeout);
-            resolve();
+          
+          // Create audio element
+          const audio = new Audio();
+          audio.volume = isMuted ? 0 : volume;
+          audio.preload = "auto";
+          
+          html5AudioRef.current = audio;
+          useHtml5Fallback.current = true;
+          currentAudioUrlRef.current = audioUrl;
+          
+          audio.onended = () => {
+            console.log("[Audio iOS] Playback ended");
+            setIsPlaying(false);
+            setCurrentTime(0);
+            pauseOffsetRef.current = 0;
+            onPause?.();
           };
-          audio.onerror = () => {
-            clearTimeout(timeout);
-            reject(new Error("Failed to load audio"));
-          };
-          audio.load();
-        });
 
-        // Set currentTime after load
+          // Set source and wait for ready (~1 second buffer for live performance preparation)
+          audio.src = audioUrl;
+          
+          await new Promise<void>((resolve, reject) => {
+            const timeout = setTimeout(() => resolve(), 2000); // Max 2 second wait
+            audio.oncanplaythrough = () => {
+              clearTimeout(timeout);
+              resolve();
+            };
+            audio.onerror = () => {
+              clearTimeout(timeout);
+              reject(new Error("Failed to load audio"));
+            };
+            audio.load();
+          });
+
+          // Update duration
+          if (audio.duration && isFinite(audio.duration)) {
+            setDuration(audio.duration);
+          }
+        } else {
+          console.log("[Audio iOS] Reusing existing audio element");
+        }
+
+        const audio = html5AudioRef.current!;
+        audio.volume = isMuted ? 0 : volume;
+
+        // Set currentTime for seeking
         if (offset > 0) {
           audio.currentTime = offset;
-        }
-
-        // Update duration
-        if (audio.duration && isFinite(audio.duration)) {
-          setDuration(audio.duration);
         }
 
         await audio.play();
@@ -588,6 +593,15 @@ export default function PitchShiftedAudio({
         
         setIsPlaying(true);
         onPlay?.();
+        
+        // Start progress tracking with requestAnimationFrame
+        const updateHtml5Progress = () => {
+          if (html5AudioRef.current && !html5AudioRef.current.paused) {
+            setCurrentTime(html5AudioRef.current.currentTime);
+            animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
+          }
+        };
+        animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
 
       } catch (err) {
         console.error("[Audio iOS] Error:", err);
@@ -605,6 +619,7 @@ export default function PitchShiftedAudio({
   // Clear iOS MP3 cache when song changes
   useEffect(() => {
     iosMp3CacheRef.current.clear();
+    currentAudioUrlRef.current = "";
   }, [src]);
 
   const startPlayback = useCallback(

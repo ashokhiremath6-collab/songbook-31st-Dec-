@@ -39,8 +39,8 @@ self.onmessage = (event: MessageEvent<ProcessMessage>) => {
 
     const st = new SoundTouch(sampleRate);
     
-    // Apply small correction (-2 cents) to compensate for slight sharpness in algorithm
-    const correctedSemitones = semitones - 0.02;
+    // Apply small correction (-3 cents) to compensate for slight sharpness in algorithm
+    const correctedSemitones = semitones - 0.03;
     const pitchRatio = Math.pow(2, correctedSemitones / 12);
     
     // Set all parameters explicitly for accurate pitch shifting
