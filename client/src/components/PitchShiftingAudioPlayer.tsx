@@ -419,55 +419,37 @@ export default function PitchShiftingAudioPlayer({
     };
   }, [isPlaying, useNativeAudio, duration, onPause]);
 
-  const startNativePlayback = useCallback(async (fromTime: number = 0) => {
+  const startNativePlayback = useCallback((fromTime: number = 0) => {
     if (!audioElementRef.current) return;
     
     const audio = audioElementRef.current;
     audio.currentTime = fromTime;
     
-    try {
-      // iOS Safari requires AudioContext resume even for native audio in some cases
-      if (audioContextRef.current && audioContextRef.current.state === "suspended") {
-        await audioContextRef.current.resume();
-      }
-      
-      // For iOS, we need to ensure the audio element is ready
-      if (audio.readyState < 2) {
-        // Wait for enough data to be loaded
-        await new Promise<void>((resolve, reject) => {
-          const onCanPlay = () => {
-            audio.removeEventListener("canplay", onCanPlay);
-            audio.removeEventListener("error", onError);
-            resolve();
-          };
-          const onError = () => {
-            audio.removeEventListener("canplay", onCanPlay);
-            audio.removeEventListener("error", onError);
-            reject(new Error("Audio load failed"));
-          };
-          audio.addEventListener("canplay", onCanPlay);
-          audio.addEventListener("error", onError);
-          audio.load();
+    // iOS CRITICAL: play() must be called SYNCHRONOUSLY from user gesture
+    // No awaits or promises before this call!
+    const playPromise = audio.play();
+    
+    // Handle the promise result asynchronously
+    if (playPromise !== undefined) {
+      playPromise
+        .then(() => {
+          setIsPlaying(true);
+          onPlay?.();
+        })
+        .catch((err: any) => {
+          console.error("Native audio play failed:", err);
+          if (err.name === "NotAllowedError") {
+            setError("Tap play again to start audio");
+          } else if (err.name === "AbortError") {
+            setError("Audio interrupted - tap play again");
+          } else {
+            setError("Audio playback failed - try again");
+          }
         });
-      }
-      
-      const playPromise = audio.play();
-      if (playPromise !== undefined) {
-        await playPromise;
-      }
+    } else {
+      // Old browsers without promise support
       setIsPlaying(true);
       onPlay?.();
-    } catch (err: any) {
-      console.error("Native audio play failed:", err);
-      // Provide more specific error messages
-      if (err.name === "NotAllowedError") {
-        setError("Tap play again to start audio");
-      } else if (err.name === "AbortError") {
-        // This often happens on iOS when the play is interrupted
-        setError("Audio interrupted - tap play again");
-      } else {
-        setError("Audio playback failed - try again");
-      }
     }
   }, [onPlay]);
 
@@ -501,7 +483,7 @@ export default function PitchShiftingAudioPlayer({
     onPlay?.();
   }, [ensureAudioContext, stopWebAudioPlayback, onPlay, onPause]);
 
-  const togglePlayPause = useCallback(async () => {
+  const togglePlayPause = useCallback(() => {
     // Clear any previous error when user tries to play
     if (error) {
       setError(null);
@@ -523,24 +505,26 @@ export default function PitchShiftingAudioPlayer({
       setIsPlaying(false);
       onPause?.();
     } else {
-      // iOS requires AudioContext to be created/resumed from a user gesture
-      // Create it here if it doesn't exist, ensuring it's from a tap
-      if (!audioContextRef.current) {
-        audioContextRef.current = new AudioContext();
-      }
-      if (audioContextRef.current.state === "suspended") {
-        try {
-          await audioContextRef.current.resume();
-        } catch (e) {
-          console.warn("Failed to resume AudioContext:", e);
-        }
-      }
-      
       if (useNativeAudio) {
-        await startNativePlayback(audioElementRef.current?.currentTime || 0);
+        // iOS CRITICAL: Call play SYNCHRONOUSLY from tap - no awaits!
+        startNativePlayback(audioElementRef.current?.currentTime || 0);
       } else {
         if (isProcessing) return;
-        await startWebAudioPlayback(pausedAtRef.current);
+        // For Web Audio (transposed), we need AudioContext but can do it async
+        // since iOS allows AudioContext.resume() from gesture
+        if (!audioContextRef.current) {
+          audioContextRef.current = new AudioContext();
+        }
+        if (audioContextRef.current.state === "suspended") {
+          audioContextRef.current.resume().then(() => {
+            startWebAudioPlayback(pausedAtRef.current);
+          }).catch((e) => {
+            console.warn("Failed to resume AudioContext:", e);
+            setError("Audio context failed - tap again");
+          });
+        } else {
+          startWebAudioPlayback(pausedAtRef.current);
+        }
       }
     }
   }, [isPlaying, useNativeAudio, isProcessing, error, stopWebAudioPlayback, startNativePlayback, startWebAudioPlayback, onPause]);
