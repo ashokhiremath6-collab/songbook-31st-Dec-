@@ -3,7 +3,6 @@ import { Play, Pause, Minus, Plus, RotateCcw, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
-import { SoundTouch } from "soundtouch-ts";
 
 interface PitchShiftingAudioPlayerProps {
   audioUrl: string;
@@ -12,40 +11,6 @@ interface PitchShiftingAudioPlayerProps {
   onTransposeChange: (transpose: number) => void;
   onPlay?: () => void;
   onPause?: () => void;
-}
-
-function asInterleaved(ab: AudioBuffer): Float32Array {
-  const channels = ab.numberOfChannels;
-  const output = new Float32Array(channels * ab.length);
-  for (let i = 0; i < ab.length; i++) {
-    for (let c = 0; c < channels; c++) {
-      const chan = ab.getChannelData(c);
-      output[i * channels + c] = chan[i];
-    }
-  }
-  return output;
-}
-
-function asPlanar(
-  buffer: Float32Array,
-  sampleRate: number,
-  channels: number = 2
-): AudioBuffer {
-  const channelLength = Math.floor(buffer.length / channels);
-  const output = new AudioBuffer({
-    numberOfChannels: channels,
-    length: channelLength,
-    sampleRate: sampleRate,
-  });
-
-  for (let c = 0; c < channels; c++) {
-    const chan = output.getChannelData(c);
-    for (let i = 0; i < channelLength; i++) {
-      chan[i] = buffer[i * channels + c];
-    }
-  }
-
-  return output;
 }
 
 export default function PitchShiftingAudioPlayer({
@@ -58,19 +23,15 @@ export default function PitchShiftingAudioPlayer({
 }: PitchShiftingAudioPlayerProps) {
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
-  const originalBufferRef = useRef<AudioBuffer | null>(null);
-  const processedBufferRef = useRef<AudioBuffer | null>(null);
+  const audioBufferRef = useRef<AudioBuffer | null>(null);
   const startTimeRef = useRef<number>(0);
   const pausedAtRef = useRef<number>(0);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [isProcessing, setIsProcessing] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
-
-  const processedTransposeRef = useRef<number>(transpose);
 
   const getAudioContext = useCallback(() => {
     if (!audioContextRef.current) {
@@ -79,68 +40,30 @@ export default function PitchShiftingAudioPlayer({
     return audioContextRef.current;
   }, []);
 
-  const processAudioWithPitchShift = useCallback(async (audioBuffer: AudioBuffer, semitones: number): Promise<AudioBuffer> => {
-    if (semitones === 0) {
-      return audioBuffer;
-    }
-
-    const sampleRate = audioBuffer.sampleRate;
-    const channels = audioBuffer.numberOfChannels;
-    
-    const st = new SoundTouch(sampleRate);
-    st.pitch = Math.pow(2, semitones / 12);
-    st.tempo = 1.0;
-
-    const interleaved = asInterleaved(audioBuffer);
-    st.inputBuffer.putSamples(interleaved);
-    st.process();
-
-    const outputLength = audioBuffer.length * channels;
-    const receiver = new Float32Array(outputLength);
-    
-    let received = 0;
-    const chunkSize = 4096;
-    
-    while (st.outputBuffer.frameCount > 0 || st.inputBuffer.frameCount > 0) {
-      st.process();
-      const available = st.outputBuffer.frameCount;
-      if (available > 0) {
-        const toReceive = Math.min(chunkSize, available);
-        const chunk = new Float32Array(toReceive * channels);
-        st.outputBuffer.receiveSamples(chunk, toReceive);
-        
-        for (let i = 0; i < chunk.length && received + i < outputLength; i++) {
-          receiver[received + i] = chunk[i];
-        }
-        received += toReceive * channels;
-      } else {
-        break;
-      }
-    }
-
-    const actualLength = Math.min(received, outputLength);
-    return asPlanar(receiver.subarray(0, actualLength), sampleRate, channels);
-  }, []);
-
   const stopPlayback = useCallback(() => {
     if (sourceNodeRef.current) {
       try {
         sourceNodeRef.current.stop();
         sourceNodeRef.current.disconnect();
       } catch (e) {
+        // Ignore errors when stopping
       }
       sourceNodeRef.current = null;
     }
   }, []);
 
   const startPlayback = useCallback((fromTime: number = 0) => {
-    if (!processedBufferRef.current) return;
+    if (!audioBufferRef.current) return;
 
     stopPlayback();
 
     const ctx = getAudioContext();
     const source = ctx.createBufferSource();
-    source.buffer = processedBufferRef.current;
+    source.buffer = audioBufferRef.current;
+    
+    // Use detune for pitch shifting (100 cents = 1 semitone)
+    source.detune.value = transpose * 100;
+    
     source.connect(ctx.destination);
 
     source.onended = () => {
@@ -154,12 +77,13 @@ export default function PitchShiftingAudioPlayer({
     startTimeRef.current = ctx.currentTime;
     pausedAtRef.current = fromTime;
 
-    const offset = Math.max(0, Math.min(fromTime, processedBufferRef.current.duration - 0.01));
+    const offset = Math.max(0, Math.min(fromTime, audioBufferRef.current.duration - 0.01));
     source.start(0, offset);
     setIsPlaying(true);
     onPlay?.();
-  }, [getAudioContext, stopPlayback, onPlay, onPause]);
+  }, [getAudioContext, stopPlayback, transpose, onPlay, onPause]);
 
+  // Load audio on mount or URL change
   useEffect(() => {
     let isCancelled = false;
 
@@ -178,21 +102,8 @@ export default function PitchShiftingAudioPlayer({
 
         if (isCancelled) return;
 
-        originalBufferRef.current = audioBuffer;
+        audioBufferRef.current = audioBuffer;
         setDuration(audioBuffer.duration);
-
-        if (transpose !== 0) {
-          setIsProcessing(true);
-          const processed = await processAudioWithPitchShift(audioBuffer, transpose);
-          if (isCancelled) return;
-          processedBufferRef.current = processed;
-          processedTransposeRef.current = transpose;
-          setIsProcessing(false);
-        } else {
-          processedBufferRef.current = audioBuffer;
-          processedTransposeRef.current = 0;
-        }
-
         setIsLoading(false);
       } catch (err) {
         if (isCancelled) return;
@@ -208,49 +119,16 @@ export default function PitchShiftingAudioPlayer({
       isCancelled = true;
       stopPlayback();
     };
-  }, [audioUrl, getAudioContext, processAudioWithPitchShift, stopPlayback]);
+  }, [audioUrl, getAudioContext, stopPlayback]);
 
+  // Apply transpose changes in real-time while playing
   useEffect(() => {
-    if (!originalBufferRef.current || transpose === processedTransposeRef.current) {
-      return;
+    if (sourceNodeRef.current) {
+      sourceNodeRef.current.detune.value = transpose * 100;
     }
+  }, [transpose]);
 
-    let isCancelled = false;
-    const wasPlaying = isPlaying;
-    const currentPos = pausedAtRef.current;
-
-    if (wasPlaying) {
-      stopPlayback();
-      setIsPlaying(false);
-    }
-
-    const reprocess = async () => {
-      setIsProcessing(true);
-      try {
-        const processed = await processAudioWithPitchShift(originalBufferRef.current!, transpose);
-        if (isCancelled) return;
-        
-        processedBufferRef.current = processed;
-        processedTransposeRef.current = transpose;
-        setIsProcessing(false);
-
-        if (wasPlaying) {
-          startPlayback(currentPos);
-        }
-      } catch (err) {
-        if (isCancelled) return;
-        console.error("Error processing audio:", err);
-        setIsProcessing(false);
-      }
-    };
-
-    reprocess();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [transpose, isPlaying, stopPlayback, startPlayback, processAudioWithPitchShift]);
-
+  // Update current time during playback
   useEffect(() => {
     let animationId: number;
 
@@ -347,10 +225,10 @@ export default function PitchShiftingAudioPlayer({
           size="icon"
           variant="outline"
           onClick={togglePlayPause}
-          disabled={isLoading || isProcessing}
+          disabled={isLoading}
           data-testid="button-audio-play-pause"
         >
-          {isLoading || isProcessing ? (
+          {isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : isPlaying ? (
             <Pause className="h-4 w-4" />
@@ -380,7 +258,7 @@ export default function PitchShiftingAudioPlayer({
             size="icon"
             variant="outline"
             onClick={() => adjustTranspose(-1)}
-            disabled={transpose <= -12 || isProcessing}
+            disabled={transpose <= -12}
             data-testid="button-transpose-down"
             title="Transpose down 1 semitone"
           >
@@ -392,18 +270,14 @@ export default function PitchShiftingAudioPlayer({
             className="px-2 min-w-[3rem] justify-center font-mono"
             data-testid="text-transpose-value"
           >
-            {isProcessing ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              getTransposeLabel(transpose)
-            )}
+            {getTransposeLabel(transpose)}
           </Badge>
 
           <Button
             size="icon"
             variant="outline"
             onClick={() => adjustTranspose(1)}
-            disabled={transpose >= 12 || isProcessing}
+            disabled={transpose >= 12}
             data-testid="button-transpose-up"
             title="Transpose up 1 semitone"
           >
@@ -414,7 +288,7 @@ export default function PitchShiftingAudioPlayer({
             size="icon"
             variant="outline"
             onClick={resetTranspose}
-            disabled={transpose === 0 || isProcessing}
+            disabled={transpose === 0}
             data-testid="button-transpose-reset"
             title="Reset transpose to original key"
           >
