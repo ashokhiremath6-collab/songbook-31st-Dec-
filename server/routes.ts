@@ -246,13 +246,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Serve uploaded objects
+  // Serve uploaded objects with Range request support for iOS audio
   app.get("/objects/:objectPath(*)", async (req, res) => {
     try {
       const objectFile = await objectStorageService.getObjectEntityFile(
         req.path
       );
-      objectStorageService.downloadObject(objectFile, res);
+      objectStorageService.downloadObject(objectFile, req, res);
     } catch (error) {
       console.error("Error accessing object:", error);
       if (error instanceof ObjectNotFoundError) {
