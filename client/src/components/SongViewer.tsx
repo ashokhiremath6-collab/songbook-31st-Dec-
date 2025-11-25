@@ -409,7 +409,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             audioUrl={song.audioFileUrl}
             audioType={song.audioFileType || "mpeg"}
             transpose={transpose}
-            songId={song.id}
             onTransposeChange={handleTransposeChange}
             onPlay={handleAudioPlay}
             onPause={handleAudioPause}
@@ -683,7 +682,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           audioUrl={song.audioFileUrl}
           audioType={song.audioFileType || "mpeg"}
           transpose={transpose}
-          songId={song.id}
           onTransposeChange={handleTransposeChange}
           onPlay={handleAudioPlay}
           onPause={handleAudioPause}
