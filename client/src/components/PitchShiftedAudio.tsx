@@ -473,6 +473,9 @@ export default function PitchShiftedAudio({
   // iOS fallback: Use HTML5 Audio element with blob URL
   const startPlaybackIOS = useCallback(
     async (offset: number = 0) => {
+      // Clear any previous error when attempting to play
+      setError(null);
+      
       try {
         console.log("[Audio iOS] Starting HTML5 playback, transpose:", transpose, "offset:", offset);
         
@@ -500,7 +503,6 @@ export default function PitchShiftedAudio({
         // Create new audio element
         const audio = new Audio(blobUrl);
         audio.volume = isMuted ? 0 : volume;
-        audio.currentTime = offset;
         
         html5AudioRef.current = audio;
         useHtml5Fallback.current = true;
@@ -515,11 +517,6 @@ export default function PitchShiftedAudio({
           URL.revokeObjectURL(blobUrl);
         };
 
-        audio.onerror = (e) => {
-          console.error("[Audio iOS] HTML5 Audio error:", e);
-          setError("Audio playback failed");
-        };
-
         // Progress update for HTML5 Audio
         const updateHtml5Progress = () => {
           if (html5AudioRef.current && !html5AudioRef.current.paused) {
@@ -527,6 +524,18 @@ export default function PitchShiftedAudio({
             animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
           }
         };
+
+        // Wait for audio to be ready before playing
+        await new Promise<void>((resolve, reject) => {
+          audio.oncanplaythrough = () => resolve();
+          audio.onerror = () => reject(new Error("Failed to load audio"));
+          audio.load();
+        });
+
+        // Set currentTime after load for iOS compatibility
+        if (offset > 0) {
+          audio.currentTime = offset;
+        }
 
         await audio.play();
         console.log("[Audio iOS] HTML5 Audio playing");
@@ -538,7 +547,10 @@ export default function PitchShiftedAudio({
       } catch (err) {
         console.error("[Audio iOS] Error:", err);
         const msg = err instanceof Error ? err.message : String(err);
-        setError("Failed to play: " + msg);
+        // Only show error for actual failures, not for user-initiated stops
+        if (msg !== "The play() request was interrupted") {
+          setError("Failed to play: " + msg);
+        }
       }
     },
     [transpose, isMuted, volume, onPlay, onPause, processAudioWithPitchShift]
