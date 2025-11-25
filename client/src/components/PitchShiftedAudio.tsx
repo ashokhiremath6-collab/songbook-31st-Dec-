@@ -272,8 +272,15 @@ export default function PitchShiftedAudio({
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
 
+      // Flush remaining samples from SoundTouch
       st.process();
+      
+      // Try to flush if the method exists
+      if (typeof (st as any).flush === 'function') {
+        (st as any).flush();
+      }
 
+      // Collect remaining output
       while (st.outputBuffer.frameCount > 0) {
         const available = st.outputBuffer.frameCount;
         const toReceive = Math.min(available, chunkSize);
@@ -600,12 +607,45 @@ export default function PitchShiftedAudio({
         description: `Transposing ${transpose > 0 ? "+" : ""}${transpose} semitones`,
       });
 
-      const processedBuffer = await processAudioWithPitchShift(
-        originalBufferRef.current,
-        transpose
-      );
+      // Try to use cached buffer first (from playback), otherwise process
+      let processedBuffer = processedBufferCacheRef.current.get(transpose);
+      
+      if (!processedBuffer) {
+        processedBuffer = await processAudioWithPitchShift(
+          originalBufferRef.current,
+          transpose
+        );
+      }
+
+      // Verify the buffer has actual audio data
+      console.log("Processed buffer info:", {
+        duration: processedBuffer.duration,
+        length: processedBuffer.length,
+        channels: processedBuffer.numberOfChannels,
+        sampleRate: processedBuffer.sampleRate,
+        fromCache: processedBufferCacheRef.current.has(transpose)
+      });
+      
+      const channelData = processedBuffer.getChannelData(0);
+      let hasAudio = false;
+      let maxSample = 0;
+      for (let i = 0; i < Math.min(channelData.length, 50000); i++) {
+        const absVal = Math.abs(channelData[i]);
+        if (absVal > maxSample) maxSample = absVal;
+        if (absVal > 0.0001) {
+          hasAudio = true;
+        }
+      }
+      
+      console.log("Audio data check:", { hasAudio, maxSample, firstSamples: Array.from(channelData.slice(0, 10)) });
+      
+      if (!hasAudio) {
+        console.error("Processed audio buffer appears to be silent");
+        throw new Error("Audio processing failed - buffer is empty. Try playing the audio first, then save.");
+      }
 
       const wavBlob = audioBufferToWav(processedBuffer);
+      console.log("WAV blob size:", wavBlob.size);
 
       const uploadRes = await fetch("/api/objects/upload", {
         method: "POST",
