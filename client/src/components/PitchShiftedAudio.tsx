@@ -641,6 +641,8 @@ export default function PitchShiftedAudio({
         throw new Error("Audio processing failed. Try playing the audio first, then export.");
       }
 
+      console.log("=== EXPORTING AS MP3 (NEW CODE v2) ===");
+      
       toast({
         title: "Encoding MP3...",
         description: "This may take a moment for longer tracks",
@@ -648,7 +650,7 @@ export default function PitchShiftedAudio({
 
       const mp3Blob = audioBufferToMp3(processedBuffer);
       
-      console.log("Export - MP3 blob size:", mp3Blob.size, "bytes");
+      console.log("Export - MP3 blob created, size:", mp3Blob.size, "bytes, type:", mp3Blob.type);
 
       // Generate filename with transpose info
       const baseName = songTitle ? songTitle.replace(/[^a-zA-Z0-9]/g, '_') : 'track';
