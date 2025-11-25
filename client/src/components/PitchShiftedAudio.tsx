@@ -133,6 +133,10 @@ export default function PitchShiftedAudio({
   const animationFrameRef = useRef<number | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const isIOSDevice = useRef(isIOS());
+  
+  // iOS fallback: HTML5 Audio element for reliable playback
+  const html5AudioRef = useRef<HTMLAudioElement | null>(null);
+  const useHtml5Fallback = useRef(false);
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -433,6 +437,13 @@ export default function PitchShiftedAudio({
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
+      // Cleanup iOS HTML5 Audio fallback
+      if (html5AudioRef.current) {
+        html5AudioRef.current.pause();
+        html5AudioRef.current.src = "";
+        html5AudioRef.current = null;
+      }
+      useHtml5Fallback.current = false;
     };
   }, [src, ensureAudioContext]);
 
@@ -467,23 +478,108 @@ export default function PitchShiftedAudio({
     }
   }, [isPlaying, duration, transpose, onPause]);
 
+  // iOS fallback: Use HTML5 Audio element with blob URL
+  const startPlaybackIOS = useCallback(
+    async (offset: number = 0) => {
+      try {
+        setDebugStatus("Play [iOS HTML5]");
+        console.log("[Audio iOS] Starting HTML5 playback, transpose:", transpose, "offset:", offset);
+        
+        const originalBuffer = originalBufferRef.current;
+        if (!originalBuffer) {
+          setError("Audio not loaded yet");
+          setDebugStatus("ERROR: No buffer [iOS]");
+          return;
+        }
+
+        // Process pitch if needed
+        setDebugStatus("Processing... [iOS HTML5]");
+        const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
+        console.log("[Audio iOS] Buffer processed:", buffer.duration, "sec");
+
+        // Convert AudioBuffer to MP3 blob for HTML5 Audio
+        setDebugStatus("Encoding MP3... [iOS HTML5]");
+        const mp3Blob = audioBufferToMp3(buffer);
+        const blobUrl = URL.createObjectURL(mp3Blob);
+        console.log("[Audio iOS] Created blob URL, size:", mp3Blob.size, "bytes");
+
+        // Stop any existing playback
+        if (html5AudioRef.current) {
+          html5AudioRef.current.pause();
+          html5AudioRef.current.src = "";
+        }
+
+        // Create new audio element
+        const audio = new Audio(blobUrl);
+        audio.volume = isMuted ? 0 : volume;
+        audio.currentTime = offset;
+        
+        html5AudioRef.current = audio;
+        useHtml5Fallback.current = true;
+
+        // Set up event handlers
+        audio.onended = () => {
+          console.log("[Audio iOS] Playback ended");
+          setIsPlaying(false);
+          setCurrentTime(0);
+          pauseOffsetRef.current = 0;
+          onPause?.();
+          URL.revokeObjectURL(blobUrl);
+        };
+
+        audio.onerror = (e) => {
+          console.error("[Audio iOS] HTML5 Audio error:", e);
+          setDebugStatus("ERROR: HTML5 playback failed [iOS]");
+          setError("Audio playback failed");
+        };
+
+        // Progress update for HTML5 Audio
+        const updateHtml5Progress = () => {
+          if (html5AudioRef.current && !html5AudioRef.current.paused) {
+            setCurrentTime(html5AudioRef.current.currentTime);
+            animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
+          }
+        };
+
+        setDebugStatus("Playing [iOS HTML5]");
+        await audio.play();
+        console.log("[Audio iOS] HTML5 Audio playing");
+        
+        setIsPlaying(true);
+        onPlay?.();
+        animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
+
+      } catch (err) {
+        console.error("[Audio iOS] Error:", err);
+        const msg = err instanceof Error ? err.message : String(err);
+        setError("Failed to play: " + msg);
+        setDebugStatus(`ERROR: ${msg} [iOS]`);
+      }
+    },
+    [transpose, isMuted, volume, onPlay, onPause, processAudioWithPitchShift]
+  );
+
   const startPlayback = useCallback(
     async (offset: number = 0) => {
-      const iosFlag = isIOSDevice.current ? " [iOS]" : "";
+      // Use iOS HTML5 fallback for reliable playback on iOS
+      if (isIOSDevice.current) {
+        return startPlaybackIOS(offset);
+      }
+
+      const iosFlag = "";
       try {
-        setDebugStatus(`Play pressed${iosFlag}`);
-        console.log("[Audio] Starting playback, iOS:", isIOSDevice.current, "transpose:", transpose, "offset:", offset);
+        setDebugStatus(`Play pressed`);
+        console.log("[Audio] Starting playback, transpose:", transpose, "offset:", offset);
         
         const ctx = await ensureAudioContext();
-        setDebugStatus(`Ctx: ${ctx.state}${iosFlag}`);
+        setDebugStatus(`Ctx: ${ctx.state}`);
         console.log("[Audio] AudioContext state:", ctx.state, "sampleRate:", ctx.sampleRate);
         
-        // iOS requires explicit resume from user gesture
         if (ctx.state === "suspended") {
-          setDebugStatus(`Resuming ctx...${iosFlag}`);
+          setDebugStatus(`Resuming ctx...`);
           console.log("[Audio] Context suspended, attempting resume...");
           await ctx.resume();
-          setDebugStatus(`Resumed: ${ctx.state}${iosFlag}`);
+          setDebugStatus(`Resumed: ${ctx.state}`);
           console.log("[Audio] Context resumed, new state:", ctx.state);
         }
         
@@ -492,15 +588,15 @@ export default function PitchShiftedAudio({
         if (!originalBuffer) {
           console.error("[Audio] No original buffer loaded");
           setError("Audio not loaded yet");
-          setDebugStatus(`ERROR: No buffer${iosFlag}`);
+          setDebugStatus(`ERROR: No buffer`);
           return;
         }
         
-        setDebugStatus(`Processing pitch...${iosFlag}`);
+        setDebugStatus(`Processing pitch...`);
         console.log("[Audio] Original buffer:", originalBuffer.duration, "sec,", originalBuffer.sampleRate, "Hz");
 
         const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
-        setDebugStatus(`Starting playback${iosFlag}`);
+        setDebugStatus(`Starting playback`);
         console.log("[Audio] Processed buffer ready:", buffer.duration, "sec");
 
         if (sourceNodeRef.current) {
@@ -537,18 +633,7 @@ export default function PitchShiftedAudio({
         setIsPlaying(true);
         onPlay?.();
         
-        // Debug: Check if context time is advancing
-        const startCtxTime = ctx.currentTime;
-        setTimeout(() => {
-          const newCtxTime = audioContextRef.current?.currentTime || 0;
-          const elapsed = newCtxTime - startCtxTime;
-          console.log("[Audio] After 500ms - ctx time advanced:", elapsed.toFixed(3), "seconds");
-          if (isIOSDevice.current) {
-            setDebugStatus(`Playing (dt=${elapsed.toFixed(2)}s)${iosFlag}`);
-          }
-        }, 500);
-        
-        setDebugStatus(`Playing${iosFlag}`);
+        setDebugStatus(`Playing`);
         console.log("[Audio] Playback started successfully");
 
         animationFrameRef.current = requestAnimationFrame(updateProgress);
@@ -556,7 +641,7 @@ export default function PitchShiftedAudio({
         console.error("[Audio] Error starting playback:", err);
         const msg = err instanceof Error ? err.message : String(err);
         setError("Failed to play: " + msg);
-        setDebugStatus(`PLAY ERROR: ${msg}${iosFlag}`);
+        setDebugStatus(`PLAY ERROR: ${msg}`);
       }
     },
     [
@@ -568,10 +653,17 @@ export default function PitchShiftedAudio({
       onPause,
       updateProgress,
       processAudioWithPitchShift,
+      startPlaybackIOS,
     ]
   );
 
   const stopPlayback = useCallback(() => {
+    // Handle iOS HTML5 Audio fallback
+    if (useHtml5Fallback.current && html5AudioRef.current) {
+      pauseOffsetRef.current = html5AudioRef.current.currentTime;
+      html5AudioRef.current.pause();
+    }
+
     if (sourceNodeRef.current) {
       try {
         sourceNodeRef.current.stop();
@@ -584,7 +676,7 @@ export default function PitchShiftedAudio({
       animationFrameRef.current = null;
     }
 
-    if (audioContextRef.current) {
+    if (audioContextRef.current && !useHtml5Fallback.current) {
       pauseOffsetRef.current =
         audioContextRef.current.currentTime - startTimeRef.current;
     }
@@ -624,6 +716,10 @@ export default function PitchShiftedAudio({
       if (gainNodeRef.current) {
         gainNodeRef.current.gain.value = isMuted ? 0 : newVolume;
       }
+      // iOS HTML5 Audio fallback
+      if (html5AudioRef.current) {
+        html5AudioRef.current.volume = isMuted ? 0 : newVolume;
+      }
     },
     [isMuted]
   );
@@ -633,6 +729,10 @@ export default function PitchShiftedAudio({
       const newMuted = !prev;
       if (gainNodeRef.current) {
         gainNodeRef.current.gain.value = newMuted ? 0 : volume;
+      }
+      // iOS HTML5 Audio fallback
+      if (html5AudioRef.current) {
+        html5AudioRef.current.volume = newMuted ? 0 : volume;
       }
       return newMuted;
     });
