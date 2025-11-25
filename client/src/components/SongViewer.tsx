@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Song } from "@shared/schema";
 import mammoth from "mammoth";
 import PitchShiftedAudio from "./PitchShiftedAudio";
@@ -411,6 +411,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             onPlay={handleAudioPlay}
             onPause={handleAudioPause}
             onTransposeChange={handleTransposeChange}
+            songId={song.id}
+            onSaveTransposed={() => {
+              queryClient.invalidateQueries({ queryKey: ['/api/songs'] });
+              queryClient.invalidateQueries({ queryKey: ['/api/songs', song.id] });
+            }}
           />
         )}
 
@@ -683,6 +688,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           onPlay={handleAudioPlay}
           onPause={handleAudioPause}
           onTransposeChange={handleTransposeChange}
+          songId={song.id}
+          onSaveTransposed={() => {
+            queryClient.invalidateQueries({ queryKey: ['/api/songs'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/songs', song.id] });
+          }}
         />
       )}
 
