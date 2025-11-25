@@ -470,52 +470,69 @@ export default function PitchShiftedAudio({
     }
   }, [isPlaying, duration, transpose, onPause]);
 
-  // iOS fallback: Use HTML5 Audio element with blob URL
+  // Cache for iOS MP3 blobs (keyed by transpose value)
+  const iosMp3CacheRef = useRef<Map<number, string>>(new Map());
+  
+  // iOS: Use original file directly when no pitch shift needed (FAST!)
+  // Otherwise use cached MP3 blob
   const startPlaybackIOS = useCallback(
     async (offset: number = 0) => {
       // Clear any previous error when attempting to play
       setError(null);
       
       try {
-        console.log("[Audio iOS] Starting HTML5 playback, transpose:", transpose, "offset:", offset);
+        console.log("[Audio iOS] Starting playback, transpose:", transpose, "offset:", offset);
         
-        const originalBuffer = originalBufferRef.current;
-        if (!originalBuffer) {
-          setError("Audio not loaded yet");
-          return;
-        }
-
-        // Process pitch if needed
-        const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
-        console.log("[Audio iOS] Buffer processed:", buffer.duration, "sec");
-
-        // Convert AudioBuffer to MP3 blob for HTML5 Audio
-        const mp3Blob = audioBufferToMp3(buffer);
-        const blobUrl = URL.createObjectURL(mp3Blob);
-        console.log("[Audio iOS] Created blob URL, size:", mp3Blob.size, "bytes");
-
-        // Stop any existing playback
+        // Stop any existing playback first
         if (html5AudioRef.current) {
           html5AudioRef.current.pause();
           html5AudioRef.current.src = "";
         }
 
-        // Create new audio element
-        const audio = new Audio(blobUrl);
+        let audioUrl: string;
+        let shouldRevoke = false;
+        
+        if (transpose === 0) {
+          // NO PITCH SHIFT: Use original file directly - instant playback!
+          audioUrl = src;
+          console.log("[Audio iOS] Using original file (no pitch shift)");
+        } else {
+          // PITCH SHIFT: Check cache first
+          const cachedUrl = iosMp3CacheRef.current.get(transpose);
+          if (cachedUrl) {
+            audioUrl = cachedUrl;
+            console.log("[Audio iOS] Using cached MP3 for transpose:", transpose);
+          } else {
+            // Need to encode - show processing state
+            setIsProcessing(true);
+            console.log("[Audio iOS] Encoding MP3 for transpose:", transpose);
+            
+            const originalBuffer = originalBufferRef.current;
+            if (!originalBuffer) {
+              setError("Audio not loaded yet");
+              setIsProcessing(false);
+              return;
+            }
+
+            const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
+            const mp3Blob = audioBufferToMp3(buffer);
+            audioUrl = URL.createObjectURL(mp3Blob);
+            
+            // Cache for future use
+            iosMp3CacheRef.current.set(transpose, audioUrl);
+            setIsProcessing(false);
+            console.log("[Audio iOS] MP3 encoded and cached, size:", mp3Blob.size);
+          }
+          shouldRevoke = false; // Don't revoke cached URLs
+        }
+
+        // Create audio element
+        const audio = new Audio();
         audio.volume = isMuted ? 0 : volume;
+        audio.preload = "auto";
         
         html5AudioRef.current = audio;
         useHtml5Fallback.current = true;
-
-        // Set up event handlers
-        audio.onended = () => {
-          console.log("[Audio iOS] Playback ended");
-          setIsPlaying(false);
-          setCurrentTime(0);
-          pauseOffsetRef.current = 0;
-          onPause?.();
-          URL.revokeObjectURL(blobUrl);
-        };
 
         // Progress update for HTML5 Audio
         const updateHtml5Progress = () => {
@@ -525,16 +542,52 @@ export default function PitchShiftedAudio({
           }
         };
 
-        // Wait for audio to be ready before playing
+        // Set up event handlers BEFORE setting src
+        audio.onended = () => {
+          console.log("[Audio iOS] Playback ended");
+          setIsPlaying(false);
+          setCurrentTime(0);
+          pauseOffsetRef.current = 0;
+          onPause?.();
+        };
+        
+        audio.onplay = () => {
+          console.log("[Audio iOS] onplay fired");
+          setIsPlaying(true);
+        };
+        
+        audio.onpause = () => {
+          console.log("[Audio iOS] onpause fired");
+          // Only set isPlaying false if not at end
+          if (html5AudioRef.current && html5AudioRef.current.currentTime < html5AudioRef.current.duration - 0.1) {
+            pauseOffsetRef.current = html5AudioRef.current.currentTime;
+          }
+        };
+
+        // Set source and wait for ready
+        audio.src = audioUrl;
+        
         await new Promise<void>((resolve, reject) => {
-          audio.oncanplaythrough = () => resolve();
-          audio.onerror = () => reject(new Error("Failed to load audio"));
+          const timeout = setTimeout(() => reject(new Error("Audio load timeout")), 10000);
+          audio.oncanplaythrough = () => {
+            clearTimeout(timeout);
+            resolve();
+          };
+          audio.onerror = () => {
+            clearTimeout(timeout);
+            reject(new Error("Failed to load audio"));
+          };
           audio.load();
         });
 
         // Set currentTime after load for iOS compatibility
         if (offset > 0) {
           audio.currentTime = offset;
+        }
+
+        // Update duration from actual audio
+        if (audio.duration && isFinite(audio.duration)) {
+          setDuration(audio.duration);
         }
 
         await audio.play();
@@ -546,15 +599,21 @@ export default function PitchShiftedAudio({
 
       } catch (err) {
         console.error("[Audio iOS] Error:", err);
+        setIsProcessing(false);
         const msg = err instanceof Error ? err.message : String(err);
         // Only show error for actual failures, not for user-initiated stops
-        if (msg !== "The play() request was interrupted") {
+        if (!msg.includes("interrupted") && !msg.includes("AbortError")) {
           setError("Failed to play: " + msg);
         }
       }
     },
-    [transpose, isMuted, volume, onPlay, onPause, processAudioWithPitchShift]
+    [src, transpose, isMuted, volume, onPlay, onPause, processAudioWithPitchShift]
   );
+  
+  // Clear iOS MP3 cache when song changes
+  useEffect(() => {
+    iosMp3CacheRef.current.clear();
+  }, [src]);
 
   const startPlayback = useCallback(
     async (offset: number = 0) => {
