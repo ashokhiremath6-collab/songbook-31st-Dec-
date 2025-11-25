@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SoundTouch } from "soundtouch-ts";
-import { Play, Pause, Volume2, VolumeX, Loader2 } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -8,9 +8,60 @@ import { Badge } from "@/components/ui/badge";
 interface PitchShiftedAudioProps {
   src: string;
   transpose: number;
+  songId: string;
   onPlay?: () => void;
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
+  onSaveTransposed?: () => void;
+}
+
+function audioBufferToWav(buffer: AudioBuffer): Blob {
+  const numChannels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const format = 1;
+  const bitDepth = 16;
+
+  const bytesPerSample = bitDepth / 8;
+  const blockAlign = numChannels * bytesPerSample;
+
+  const dataLength = buffer.length * blockAlign;
+  const bufferLength = 44 + dataLength;
+
+  const arrayBuffer = new ArrayBuffer(bufferLength);
+  const view = new DataView(arrayBuffer);
+
+  const writeString = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + dataLength, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, format, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitDepth, true);
+  writeString(36, "data");
+  view.setUint32(40, dataLength, true);
+
+  let offset = 44;
+  for (let i = 0; i < buffer.length; i++) {
+    for (let channel = 0; channel < numChannels; channel++) {
+      const sample = buffer.getChannelData(channel)[i];
+      const clamped = Math.max(-1, Math.min(1, sample));
+      const int16 = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+      view.setInt16(offset, int16, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([arrayBuffer], { type: "audio/wav" });
 }
 
 const isIOS = (): boolean => {
@@ -64,13 +115,16 @@ function asPlanar(
 export default function PitchShiftedAudio({
   src,
   transpose,
+  songId,
   onPlay,
   onPause,
   onTransposeChange,
+  onSaveTransposed,
 }: PitchShiftedAudioProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -530,6 +584,60 @@ export default function PitchShiftedAudio({
     [transpose, onTransposeChange]
   );
 
+  const saveTransposed = useCallback(async () => {
+    if (!originalBufferRef.current || transpose === 0 || isSaving) return;
+
+    setIsSaving(true);
+    setError(null);
+
+    try {
+      stopPlayback();
+
+      const processedBuffer = await processAudioWithPitchShift(
+        originalBufferRef.current,
+        transpose
+      );
+
+      const wavBlob = audioBufferToWav(processedBuffer);
+
+      const { uploadURL, objectPath } = await fetch("/api/objects/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      }).then((res) => res.json());
+
+      const uploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: wavBlob,
+        headers: { "Content-Type": "audio/wav" },
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error("Failed to upload transposed audio");
+      }
+
+      const updateResponse = await fetch(`/api/songs/${songId}/replace-audio`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioObjectPath: objectPath,
+          audioFileName: "transposed.wav",
+          audioFileType: "wav",
+        }),
+      });
+
+      if (!updateResponse.ok) {
+        throw new Error("Failed to update song with transposed audio");
+      }
+
+      onSaveTransposed?.();
+    } catch (err) {
+      console.error("Error saving transposed audio:", err);
+      setError("Failed to save transposed audio");
+    } finally {
+      setIsSaving(false);
+    }
+  }, [originalBufferRef, transpose, isSaving, songId, stopPlayback, processAudioWithPitchShift, onSaveTransposed]);
+
   useEffect(() => {
     if (isPlaying && originalBufferRef.current && !isProcessing) {
       const currentOffset = pauseOffsetRef.current;
@@ -638,9 +746,24 @@ export default function PitchShiftedAudio({
           </Button>
         </div>
 
-        {isProcessing && (
+        {transpose !== 0 && !isProcessing && !isSaving && (
+          <Button
+            size="sm"
+            variant="default"
+            onClick={saveTransposed}
+            disabled={isLoading || isProcessing || isSaving}
+            data-testid="button-save-transposed"
+            title="Save transposed audio permanently"
+            className="flex-shrink-0"
+          >
+            <Save className="h-4 w-4 mr-1" />
+            Save
+          </Button>
+        )}
+
+        {(isProcessing || isSaving) && (
           <span className="text-xs text-muted-foreground flex-shrink-0">
-            Processing... {processingProgress}%
+            {isSaving ? "Saving..." : `Processing... ${processingProgress}%`}
           </span>
         )}
       </div>
