@@ -639,21 +639,51 @@ export default function PitchShiftedAudio({
         );
       }
 
-      // Verify the buffer has actual audio data
+      // Debug logging
+      console.log("Export - Buffer info:", {
+        channels: processedBuffer.numberOfChannels,
+        length: processedBuffer.length,
+        sampleRate: processedBuffer.sampleRate,
+        duration: processedBuffer.duration
+      });
+
+      // Verify the buffer has actual audio data and calculate stats
       const channelData = processedBuffer.getChannelData(0);
       let hasAudio = false;
-      for (let i = 0; i < Math.min(channelData.length, 50000); i++) {
-        if (Math.abs(channelData[i]) > 0.0001) {
-          hasAudio = true;
-          break;
+      let maxSample = 0;
+      let minSample = 0;
+      let nonZeroCount = 0;
+      
+      for (let i = 0; i < channelData.length; i++) {
+        const sample = channelData[i];
+        if (Math.abs(sample) > 0.0001) {
+          nonZeroCount++;
+          if (!hasAudio) hasAudio = true;
         }
+        if (sample > maxSample) maxSample = sample;
+        if (sample < minSample) minSample = sample;
       }
+      
+      console.log("Export - Audio stats:", {
+        hasAudio,
+        nonZeroCount,
+        totalSamples: channelData.length,
+        maxSample,
+        minSample,
+        first10Samples: Array.from(channelData.slice(0, 10))
+      });
       
       if (!hasAudio) {
         throw new Error("Audio processing failed. Try playing the audio first, then export.");
       }
 
       const wavBlob = audioBufferToWav(processedBuffer);
+      
+      console.log("Export - WAV blob size:", wavBlob.size, "bytes");
+      
+      // Verify WAV blob has reasonable size (header + samples)
+      const expectedMinSize = 44 + (processedBuffer.length * processedBuffer.numberOfChannels * 2);
+      console.log("Export - Expected min size:", expectedMinSize, "bytes");
 
       // Generate filename with transpose info
       const baseName = songTitle ? songTitle.replace(/[^a-zA-Z0-9]/g, '_') : 'track';
