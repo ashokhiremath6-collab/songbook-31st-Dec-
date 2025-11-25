@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import type { Song } from "@shared/schema";
 import mammoth from "mammoth";
+import PitchShiftedAudio from "./PitchShiftedAudio";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
@@ -175,12 +176,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [scrollSpeed, setScrollSpeed] = useState<number>(song.scrollSpeed || 50);
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
   const [lineSpacing, setLineSpacing] = useState<number>(song.lineSpacing || 13);
+  const [transpose, setTranspose] = useState<number>(song.transpose || 0);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
   const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
   const accumulatedScrollRef = useRef<number>(0);
-  const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -324,6 +325,44 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     }
   };
 
+  // Handle transpose change from audio player
+  const handleTransposeChange = useCallback((newTranspose: number) => {
+    setTranspose(newTranspose);
+    saveTranspose(newTranspose);
+  }, [song.id]);
+
+  // Save transpose to database
+  const saveTranspose = async (semitones: number) => {
+    try {
+      await apiRequest("POST", `/api/songs/${song.id}/transpose`, {
+        transpose: semitones,
+      });
+    } catch (error) {
+      console.error("Failed to save transpose:", error);
+    }
+  };
+
+  // Handle audio play - start auto-scroll
+  const handleAudioPlay = useCallback(() => {
+    if (!isAutoScrolling) {
+      lastScrollTimeRef.current = performance.now();
+      accumulatedScrollRef.current = 0;
+      setIsAutoScrolling(true);
+    }
+  }, [isAutoScrolling]);
+
+  // Handle audio pause - stop auto-scroll
+  const handleAudioPause = useCallback(() => {
+    if (isAutoScrolling) {
+      setIsAutoScrolling(false);
+      if (autoScrollRef.current) {
+        cancelAnimationFrame(autoScrollRef.current);
+        autoScrollRef.current = null;
+      }
+      accumulatedScrollRef.current = 0;
+    }
+  }, [isAutoScrolling]);
+
   // Effect to handle auto-scroll animation
   useEffect(() => {
     if (isAutoScrolling) {
@@ -361,58 +400,18 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     };
   }, [isAutoScrolling, song.id, song.fileType]);
 
-  // Auto-start scrolling when backing track plays
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    const handleAudioPlay = () => {
-      // Start auto-scroll when audio plays
-      if (!isAutoScrolling) {
-        lastScrollTimeRef.current = performance.now();
-        accumulatedScrollRef.current = 0;
-        setIsAutoScrolling(true);
-      }
-    };
-
-    const handleAudioPause = () => {
-      // Pause auto-scroll when audio pauses
-      if (isAutoScrolling) {
-        setIsAutoScrolling(false);
-        if (autoScrollRef.current) {
-          cancelAnimationFrame(autoScrollRef.current);
-          autoScrollRef.current = null;
-        }
-        accumulatedScrollRef.current = 0;
-      }
-    };
-
-    audio.addEventListener('play', handleAudioPlay);
-    audio.addEventListener('pause', handleAudioPause);
-
-    return () => {
-      audio.removeEventListener('play', handleAudioPlay);
-      audio.removeEventListener('pause', handleAudioPause);
-    };
-  }, [isAutoScrolling]);
-
   if (song.fileType === "docx") {
     return (
       <div className="flex flex-col h-full">
-        {/* Audio player - shown at top if backing track exists */}
+        {/* Audio player with pitch shifting - shown at top if backing track exists */}
         {song.audioFileUrl && (
-          <div className="px-6 py-3 border-b border-border bg-muted/30">
-            <audio 
-              ref={audioRef}
-              controls 
-              className="w-full" 
-              data-testid="audio-player"
-              preload="metadata"
-            >
-              <source src={song.audioFileUrl} type={`audio/${song.audioFileType || 'mpeg'}`} />
-              Your browser does not support the audio element.
-            </audio>
-          </div>
+          <PitchShiftedAudio
+            src={song.audioFileUrl}
+            transpose={transpose}
+            onPlay={handleAudioPlay}
+            onPause={handleAudioPause}
+            onTransposeChange={handleTransposeChange}
+          />
         )}
 
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
@@ -676,20 +675,15 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
   return (
     <div className="flex flex-col h-full">
-      {/* Audio player - shown at top if backing track exists */}
+      {/* Audio player with pitch shifting - shown at top if backing track exists */}
       {song.audioFileUrl && (
-        <div className="px-6 py-3 border-b border-border bg-muted/30">
-          <audio 
-            ref={audioRef}
-            controls 
-            className="w-full" 
-            data-testid="audio-player"
-            preload="metadata"
-          >
-            <source src={song.audioFileUrl} type={`audio/${song.audioFileType || 'mpeg'}`} />
-            Your browser does not support the audio element.
-          </audio>
-        </div>
+        <PitchShiftedAudio
+          src={song.audioFileUrl}
+          transpose={transpose}
+          onPlay={handleAudioPlay}
+          onPause={handleAudioPause}
+          onTransposeChange={handleTransposeChange}
+        />
       )}
 
       <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">

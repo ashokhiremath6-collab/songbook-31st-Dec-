@@ -1,0 +1,499 @@
+import { useState, useRef, useEffect, useCallback } from "react";
+import { SoundTouch } from "soundtouch-ts";
+import { Play, Pause, Volume2, VolumeX, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { Badge } from "@/components/ui/badge";
+
+interface PitchShiftedAudioProps {
+  src: string;
+  transpose: number;
+  onPlay?: () => void;
+  onPause?: () => void;
+  onTransposeChange?: (semitones: number) => void;
+}
+
+const getAudioContext = (): AudioContext => {
+  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+  return new AudioContextClass();
+};
+
+function asInterleaved(ab: AudioBuffer): Float32Array {
+  const channels = ab.numberOfChannels;
+  const output = new Float32Array(channels * ab.length);
+  for (let i = 0; i < ab.length; i++) {
+    for (let c = 0; c < channels; c++) {
+      const chan = ab.getChannelData(c);
+      output[i * channels + c] = chan[i];
+    }
+  }
+  return output;
+}
+
+function asPlanar(
+  buffer: Float32Array,
+  sampleRate: number,
+  channels: number = 2
+): AudioBuffer {
+  const channelLength = Math.floor(buffer.length / channels);
+  const output = new AudioBuffer({
+    numberOfChannels: channels,
+    length: channelLength,
+    sampleRate: sampleRate,
+  });
+
+  for (let c = 0; c < channels; c++) {
+    const chan = output.getChannelData(c);
+    for (let i = 0; i < channelLength; i++) {
+      chan[i] = buffer[i * channels + c];
+    }
+  }
+
+  return output;
+}
+
+export default function PitchShiftedAudio({
+  src,
+  transpose,
+  onPlay,
+  onPause,
+  onTransposeChange,
+}: PitchShiftedAudioProps) {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [isMuted, setIsMuted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [processingProgress, setProcessingProgress] = useState(0);
+
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
+  const originalBufferRef = useRef<AudioBuffer | null>(null);
+  const processedBufferCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
+  const startTimeRef = useRef<number>(0);
+  const pauseOffsetRef = useRef<number>(0);
+  const animationFrameRef = useRef<number | null>(null);
+
+  const ensureAudioContext = useCallback(async () => {
+    if (!audioContextRef.current || audioContextRef.current.state === "closed") {
+      audioContextRef.current = getAudioContext();
+    }
+    
+    if (audioContextRef.current.state === "suspended") {
+      try {
+        await audioContextRef.current.resume();
+      } catch (err) {
+        console.warn("Could not resume audio context:", err);
+      }
+    }
+    
+    return audioContextRef.current;
+  }, []);
+
+  const processAudioWithPitchShift = useCallback(
+    async (buffer: AudioBuffer, semitones: number): Promise<AudioBuffer> => {
+      if (semitones === 0) {
+        return buffer;
+      }
+
+      const cached = processedBufferCacheRef.current.get(semitones);
+      if (cached) {
+        return cached;
+      }
+
+      setIsProcessing(true);
+      setProcessingProgress(0);
+
+      try {
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const sampleRate = buffer.sampleRate;
+        const channels = buffer.numberOfChannels;
+        const st = new SoundTouch(sampleRate);
+
+        const pitchRatio = Math.pow(2, semitones / 12);
+        st.pitch = pitchRatio;
+
+        const interleaved = asInterleaved(buffer);
+        
+        const inputChunkSize = 8192;
+        const totalSamples = interleaved.length;
+        let inputOffset = 0;
+
+        const outputChunks: Float32Array[] = [];
+        const chunkSize = 4096;
+
+        while (inputOffset < totalSamples) {
+          const remaining = totalSamples - inputOffset;
+          const chunkLength = Math.min(inputChunkSize, remaining);
+          const chunk = interleaved.subarray(inputOffset, inputOffset + chunkLength);
+          
+          st.inputBuffer.putSamples(chunk);
+          inputOffset += chunkLength;
+
+          st.process();
+
+          while (st.outputBuffer.frameCount > 0) {
+            const available = st.outputBuffer.frameCount;
+            const toReceive = Math.min(available, chunkSize);
+            const outputChunk = new Float32Array(toReceive * channels);
+            st.outputBuffer.receiveSamples(outputChunk, toReceive);
+            outputChunks.push(outputChunk);
+          }
+
+          setProcessingProgress(Math.round((inputOffset / totalSamples) * 100));
+          
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+
+        st.process();
+        
+        while (st.outputBuffer.frameCount > 0) {
+          const available = st.outputBuffer.frameCount;
+          const toReceive = Math.min(available, chunkSize);
+          const outputChunk = new Float32Array(toReceive * channels);
+          st.outputBuffer.receiveSamples(outputChunk, toReceive);
+          outputChunks.push(outputChunk);
+        }
+
+        const totalLength = outputChunks.reduce((acc, chunk) => acc + chunk.length, 0);
+        const finalBuffer = new Float32Array(totalLength);
+        let offset = 0;
+        for (const chunk of outputChunks) {
+          finalBuffer.set(chunk, offset);
+          offset += chunk.length;
+        }
+
+        const processedAudio = asPlanar(finalBuffer, sampleRate, channels);
+        
+        processedBufferCacheRef.current.set(semitones, processedAudio);
+
+        return processedAudio;
+      } finally {
+        setIsProcessing(false);
+        setProcessingProgress(0);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadAudio = async () => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const ctx = await ensureAudioContext();
+
+        const response = await fetch(src);
+        if (!response.ok) throw new Error("Failed to fetch audio");
+
+        const arrayBuffer = await response.arrayBuffer();
+        
+        const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
+          ctx.decodeAudioData(
+            arrayBuffer,
+            (buffer) => resolve(buffer),
+            (err) => reject(err || new Error("Failed to decode audio"))
+          );
+        });
+
+        if (cancelled) return;
+
+        originalBufferRef.current = audioBuffer;
+        processedBufferCacheRef.current.clear();
+        setDuration(audioBuffer.duration);
+      } catch (err) {
+        console.error("Error loading audio:", err);
+        if (!cancelled) {
+          setError("Failed to load audio");
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadAudio();
+
+    return () => {
+      cancelled = true;
+      if (sourceNodeRef.current) {
+        try {
+          sourceNodeRef.current.stop();
+        } catch {}
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [src, ensureAudioContext]);
+
+  const updateProgress = useCallback(() => {
+    if (audioContextRef.current && isPlaying) {
+      const elapsed = audioContextRef.current.currentTime - startTimeRef.current;
+      const bufferDuration = processedBufferCacheRef.current.get(transpose)?.duration || 
+                            originalBufferRef.current?.duration || 
+                            duration;
+      
+      setCurrentTime(Math.min(elapsed, bufferDuration));
+
+      if (elapsed < bufferDuration) {
+        animationFrameRef.current = requestAnimationFrame(updateProgress);
+      } else {
+        setIsPlaying(false);
+        setCurrentTime(0);
+        pauseOffsetRef.current = 0;
+        onPause?.();
+      }
+    }
+  }, [isPlaying, duration, transpose, onPause]);
+
+  const startPlayback = useCallback(
+    async (offset: number = 0) => {
+      try {
+        const ctx = await ensureAudioContext();
+        const originalBuffer = originalBufferRef.current;
+
+        if (!originalBuffer) return;
+
+        const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
+
+        if (sourceNodeRef.current) {
+          try {
+            sourceNodeRef.current.stop();
+          } catch {}
+        }
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+
+        if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
+          gainNodeRef.current = ctx.createGain();
+          gainNodeRef.current.connect(ctx.destination);
+        }
+        gainNodeRef.current.gain.value = isMuted ? 0 : volume;
+
+        source.connect(gainNodeRef.current);
+
+        source.onended = () => {
+          setIsPlaying(false);
+          setCurrentTime(0);
+          pauseOffsetRef.current = 0;
+          onPause?.();
+        };
+
+        sourceNodeRef.current = source;
+        
+        const scaledOffset = transpose === 0 ? offset : offset;
+        startTimeRef.current = ctx.currentTime - scaledOffset;
+
+        source.start(0, scaledOffset);
+        setIsPlaying(true);
+        onPlay?.();
+
+        animationFrameRef.current = requestAnimationFrame(updateProgress);
+      } catch (err) {
+        console.error("Error starting playback:", err);
+        setError("Failed to play audio");
+      }
+    },
+    [ensureAudioContext, transpose, isMuted, volume, onPlay, onPause, updateProgress, processAudioWithPitchShift]
+  );
+
+  const stopPlayback = useCallback(() => {
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.stop();
+      } catch {}
+      sourceNodeRef.current = null;
+    }
+
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+
+    if (audioContextRef.current) {
+      pauseOffsetRef.current =
+        audioContextRef.current.currentTime - startTimeRef.current;
+    }
+
+    setIsPlaying(false);
+    onPause?.();
+  }, [onPause]);
+
+  const togglePlayPause = useCallback(async () => {
+    if (isLoading || isProcessing) return;
+
+    if (isPlaying) {
+      stopPlayback();
+    } else {
+      await startPlayback(pauseOffsetRef.current);
+    }
+  }, [isPlaying, isLoading, isProcessing, startPlayback, stopPlayback]);
+
+  const handleSeek = useCallback(
+    async (value: number[]) => {
+      const newTime = value[0];
+      setCurrentTime(newTime);
+      pauseOffsetRef.current = newTime;
+
+      if (isPlaying) {
+        stopPlayback();
+        await startPlayback(newTime);
+      }
+    },
+    [isPlaying, startPlayback, stopPlayback]
+  );
+
+  const handleVolumeChange = useCallback((value: number[]) => {
+    const newVolume = value[0];
+    setVolume(newVolume);
+    if (gainNodeRef.current) {
+      gainNodeRef.current.gain.value = isMuted ? 0 : newVolume;
+    }
+  }, [isMuted]);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const newMuted = !prev;
+      if (gainNodeRef.current) {
+        gainNodeRef.current.gain.value = newMuted ? 0 : volume;
+      }
+      return newMuted;
+    });
+  }, [volume]);
+
+  const adjustTranspose = useCallback(
+    (delta: number) => {
+      const newTranspose = Math.max(-12, Math.min(12, transpose + delta));
+      onTransposeChange?.(newTranspose);
+    },
+    [transpose, onTransposeChange]
+  );
+
+  useEffect(() => {
+    if (isPlaying && originalBufferRef.current && !isProcessing) {
+      const currentOffset = pauseOffsetRef.current;
+      stopPlayback();
+      startPlayback(currentOffset);
+    }
+  }, [transpose]);
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  if (error) {
+    return (
+      <div className="px-6 py-3 border-b border-border bg-muted/30 text-destructive text-sm">
+        {error}
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 py-3 border-b border-border bg-muted/30">
+      <div className="flex items-center gap-3 flex-wrap">
+        <Button
+          size="icon"
+          variant="outline"
+          onClick={togglePlayPause}
+          disabled={isLoading || isProcessing}
+          data-testid="button-audio-play"
+          className="flex-shrink-0"
+        >
+          {isLoading || isProcessing ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isPlaying ? (
+            <Pause className="h-4 w-4" />
+          ) : (
+            <Play className="h-4 w-4" />
+          )}
+        </Button>
+
+        <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-[80px]">
+          <span>{formatTime(currentTime)}</span>
+          <span>/</span>
+          <span>{formatTime(duration)}</span>
+        </div>
+
+        <Slider
+          value={[currentTime]}
+          max={duration || 100}
+          step={0.1}
+          onValueChange={handleSeek}
+          className="flex-1 min-w-[100px]"
+          disabled={isLoading || !duration}
+          data-testid="slider-audio-progress"
+        />
+
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={toggleMute}
+          data-testid="button-audio-mute"
+          className="flex-shrink-0"
+        >
+          {isMuted ? (
+            <VolumeX className="h-4 w-4" />
+          ) : (
+            <Volume2 className="h-4 w-4" />
+          )}
+        </Button>
+
+        <div className="h-6 w-px bg-border" />
+
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustTranspose(-1)}
+            disabled={transpose <= -12 || isProcessing}
+            data-testid="button-transpose-down"
+            title="Transpose down"
+            className="h-8 w-8"
+          >
+            <span className="text-sm font-medium">-</span>
+          </Button>
+
+          <Badge
+            variant={transpose === 0 ? "secondary" : "default"}
+            className="px-2 min-w-[3.5rem] justify-center"
+            data-testid="badge-transpose"
+          >
+            {transpose > 0 ? `+${transpose}` : transpose}
+          </Badge>
+
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustTranspose(1)}
+            disabled={transpose >= 12 || isProcessing}
+            data-testid="button-transpose-up"
+            title="Transpose up"
+            className="h-8 w-8"
+          >
+            <span className="text-sm font-medium">+</span>
+          </Button>
+        </div>
+
+        {isProcessing && (
+          <span className="text-xs text-muted-foreground flex-shrink-0">
+            Processing... {processingProgress}%
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
