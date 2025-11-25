@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import toWav from "audiobuffer-to-wav";
+import * as lamejs from "@breezystack/lamejs";
 
 interface PitchShiftedAudioProps {
   src: string;
@@ -17,32 +17,40 @@ interface PitchShiftedAudioProps {
   onTransposeChange?: (semitones: number) => void;
 }
 
-async function resampleTo44100(buffer: AudioBuffer): Promise<AudioBuffer> {
-  const targetSampleRate = 44100;
-  if (buffer.sampleRate === targetSampleRate) {
-    return buffer;
+function audioBufferToMp3(buffer: AudioBuffer): Blob {
+  const numChannels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const kbps = 192;
+  
+  const mp3encoder = new lamejs.Mp3Encoder(numChannels, sampleRate, kbps);
+  const mp3Data: Int8Array[] = [];
+  
+  const sampleBlockSize = 1152;
+  const left = buffer.getChannelData(0);
+  const right = numChannels > 1 ? buffer.getChannelData(1) : left;
+  
+  for (let i = 0; i < buffer.length; i += sampleBlockSize) {
+    const leftChunk = new Int16Array(sampleBlockSize);
+    const rightChunk = new Int16Array(sampleBlockSize);
+    
+    for (let j = 0; j < sampleBlockSize && (i + j) < buffer.length; j++) {
+      const idx = i + j;
+      leftChunk[j] = Math.max(-32768, Math.min(32767, Math.round(left[idx] * 32767)));
+      rightChunk[j] = Math.max(-32768, Math.min(32767, Math.round(right[idx] * 32767)));
+    }
+    
+    const mp3buf = mp3encoder.encodeBuffer(leftChunk, rightChunk);
+    if (mp3buf.length > 0) {
+      mp3Data.push(new Int8Array(mp3buf));
+    }
   }
   
-  const ratio = targetSampleRate / buffer.sampleRate;
-  const newLength = Math.round(buffer.length * ratio);
+  const mp3buf = mp3encoder.flush();
+  if (mp3buf.length > 0) {
+    mp3Data.push(new Int8Array(mp3buf));
+  }
   
-  const offlineCtx = new OfflineAudioContext(
-    buffer.numberOfChannels,
-    newLength,
-    targetSampleRate
-  );
-  
-  const source = offlineCtx.createBufferSource();
-  source.buffer = buffer;
-  source.connect(offlineCtx.destination);
-  source.start(0);
-  
-  return await offlineCtx.startRendering();
-}
-
-function audioBufferToWav(buffer: AudioBuffer): Blob {
-  const wavArrayBuffer = toWav(buffer);
-  return new Blob([wavArrayBuffer], { type: "audio/wav" });
+  return new Blob(mp3Data, { type: "audio/mpeg" });
 }
 
 const isIOS = (): boolean => {
@@ -633,29 +641,25 @@ export default function PitchShiftedAudio({
         throw new Error("Audio processing failed. Try playing the audio first, then export.");
       }
 
-      console.log("=== EXPORTING AS WAV (v3 - with resampling) ===");
-      console.log("Original sample rate:", processedBuffer.sampleRate);
+      console.log("=== EXPORTING AS MP3 (v4 - breezystack/lamejs) ===");
+      console.log("Sample rate:", processedBuffer.sampleRate, "Channels:", processedBuffer.numberOfChannels);
       
       toast({
-        title: "Processing audio...",
-        description: "Resampling to 44.1kHz for compatibility",
+        title: "Encoding MP3...",
+        description: "This may take a moment for longer tracks",
       });
 
-      // Resample to 44100Hz for maximum compatibility
-      const resampledBuffer = await resampleTo44100(processedBuffer);
-      console.log("Resampled to:", resampledBuffer.sampleRate, "Hz");
+      const mp3Blob = audioBufferToMp3(processedBuffer);
       
-      const wavBlob = audioBufferToWav(resampledBuffer);
-      
-      console.log("Export - WAV blob created, size:", wavBlob.size, "bytes, type:", wavBlob.type);
+      console.log("Export - MP3 blob created, size:", mp3Blob.size, "bytes, type:", mp3Blob.type);
 
       // Generate filename with transpose info
       const baseName = songTitle ? songTitle.replace(/[^a-zA-Z0-9]/g, '_') : 'track';
       const transposeLabel = transpose > 0 ? `+${transpose}` : `${transpose}`;
-      const fileName = `${baseName}_transposed_${transposeLabel}_semitones.wav`;
+      const fileName = `${baseName}_transposed_${transposeLabel}_semitones.mp3`;
 
       // Create download link and trigger download
-      const url = URL.createObjectURL(wavBlob);
+      const url = URL.createObjectURL(mp3Blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = fileName;
