@@ -137,6 +137,7 @@ export default function PitchShiftedAudio({
   const html5AudioRef = useRef<HTMLAudioElement | null>(null);
   const useHtml5Fallback = useRef(false);
   const isTogglingRef = useRef(false); // Prevent rapid button taps
+  const isPlayingRef = useRef(false); // Track playing state for animation frames
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -457,7 +458,8 @@ export default function PitchShiftedAudio({
   }, []);
 
   const updateProgress = useCallback(() => {
-    if (audioContextRef.current && isPlaying) {
+    // Use ref instead of state to avoid stale closure issues
+    if (audioContextRef.current && isPlayingRef.current) {
       const elapsed =
         audioContextRef.current.currentTime - startTimeRef.current;
       const bufferDuration =
@@ -470,13 +472,14 @@ export default function PitchShiftedAudio({
       if (elapsed < bufferDuration) {
         animationFrameRef.current = requestAnimationFrame(updateProgress);
       } else {
+        isPlayingRef.current = false;
         setIsPlaying(false);
         setCurrentTime(0);
         pauseOffsetRef.current = 0;
         onPause?.();
       }
     }
-  }, [isPlaying, duration, transpose, onPause]);
+  }, [duration, transpose, onPause]);
 
   // Cache for iOS MP3 blobs (keyed by transpose value)
   const iosMp3CacheRef = useRef<Map<number, string>>(new Map());
@@ -550,6 +553,7 @@ export default function PitchShiftedAudio({
           
           audio.onended = () => {
             console.log("[Audio iOS] Playback ended");
+            isPlayingRef.current = false;
             setIsPlaying(false);
             setCurrentTime(0);
             pauseOffsetRef.current = 0;
@@ -591,6 +595,7 @@ export default function PitchShiftedAudio({
         await audio.play();
         console.log("[Audio iOS] HTML5 Audio playing");
         
+        isPlayingRef.current = true;
         setIsPlaying(true);
         onPlay?.();
         
@@ -673,6 +678,7 @@ export default function PitchShiftedAudio({
 
         source.onended = () => {
           console.log("[Audio] Playback ended");
+          isPlayingRef.current = false;
           setIsPlaying(false);
           setCurrentTime(0);
           pauseOffsetRef.current = 0;
@@ -685,6 +691,7 @@ export default function PitchShiftedAudio({
 
         console.log("[Audio] Starting source at offset:", offset);
         source.start(0, offset);
+        isPlayingRef.current = true;
         setIsPlaying(true);
         onPlay?.();
         
@@ -734,6 +741,7 @@ export default function PitchShiftedAudio({
         audioContextRef.current.currentTime - startTimeRef.current;
     }
 
+    isPlayingRef.current = false;
     setIsPlaying(false);
     onPause?.();
   }, [onPause]);

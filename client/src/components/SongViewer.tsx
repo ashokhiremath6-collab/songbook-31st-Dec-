@@ -337,6 +337,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       await apiRequest("POST", `/api/songs/${song.id}/transpose`, {
         transpose: semitones,
       });
+      // Invalidate the songs cache so the transpose value is remembered
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
     } catch (error) {
       console.error("Failed to save transpose:", error);
     }
