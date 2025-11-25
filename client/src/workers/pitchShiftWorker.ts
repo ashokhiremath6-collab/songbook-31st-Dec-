@@ -1,0 +1,103 @@
+import { SoundTouch } from "soundtouch-ts";
+
+interface ProcessMessage {
+  type: "process";
+  interleaved: Float32Array;
+  sampleRate: number;
+  channels: number;
+  semitones: number;
+}
+
+interface ProgressMessage {
+  type: "progress";
+  percent: number;
+}
+
+interface CompleteMessage {
+  type: "complete";
+  processed: Float32Array;
+}
+
+interface ErrorMessage {
+  type: "error";
+  message: string;
+}
+
+type WorkerMessage = ProgressMessage | CompleteMessage | ErrorMessage;
+
+self.onmessage = (event: MessageEvent<ProcessMessage>) => {
+  const { type, interleaved, sampleRate, channels, semitones } = event.data;
+
+  if (type !== "process") return;
+
+  try {
+    if (semitones === 0) {
+      const response: CompleteMessage = { type: "complete", processed: interleaved };
+      (self as unknown as Worker).postMessage(response, [interleaved.buffer]);
+      return;
+    }
+
+    const st = new SoundTouch(sampleRate);
+    const pitchRatio = Math.pow(2, semitones / 12);
+    st.pitch = pitchRatio;
+
+    const inputChunkSize = 8192;
+    const totalSamples = interleaved.length;
+    let inputOffset = 0;
+
+    const outputChunks: Float32Array[] = [];
+    const chunkSize = 4096;
+
+    while (inputOffset < totalSamples) {
+      const remaining = totalSamples - inputOffset;
+      const chunkLength = Math.min(inputChunkSize, remaining);
+      const chunk = interleaved.subarray(inputOffset, inputOffset + chunkLength);
+
+      st.inputBuffer.putSamples(chunk);
+      inputOffset += chunkLength;
+
+      st.process();
+
+      while (st.outputBuffer.frameCount > 0) {
+        const available = st.outputBuffer.frameCount;
+        const toReceive = Math.min(available, chunkSize);
+        const outputChunk = new Float32Array(toReceive * channels);
+        st.outputBuffer.receiveSamples(outputChunk, toReceive);
+        outputChunks.push(outputChunk);
+      }
+
+      const progress: ProgressMessage = {
+        type: "progress",
+        percent: Math.round((inputOffset / totalSamples) * 100),
+      };
+      self.postMessage(progress);
+    }
+
+    st.process();
+
+    while (st.outputBuffer.frameCount > 0) {
+      const available = st.outputBuffer.frameCount;
+      const toReceive = Math.min(available, chunkSize);
+      const outputChunk = new Float32Array(toReceive * channels);
+      st.outputBuffer.receiveSamples(outputChunk, toReceive);
+      outputChunks.push(outputChunk);
+    }
+
+    const totalLength = outputChunks.reduce((acc, chunk) => acc + chunk.length, 0);
+    const finalBuffer = new Float32Array(totalLength);
+    let offset = 0;
+    for (const chunk of outputChunks) {
+      finalBuffer.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    const response: CompleteMessage = { type: "complete", processed: finalBuffer };
+    (self as unknown as Worker).postMessage(response, [finalBuffer.buffer]);
+  } catch (error) {
+    const errorMsg: ErrorMessage = {
+      type: "error",
+      message: error instanceof Error ? error.message : "Unknown error",
+    };
+    self.postMessage(errorMsg);
+  }
+};

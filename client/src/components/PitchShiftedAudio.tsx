@@ -13,8 +13,17 @@ interface PitchShiftedAudioProps {
   onTransposeChange?: (semitones: number) => void;
 }
 
+const isIOS = (): boolean => {
+  if (typeof navigator === "undefined") return false;
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+};
+
 const getAudioContext = (): AudioContext => {
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+  const AudioContextClass =
+    window.AudioContext || (window as any).webkitAudioContext;
   return new AudioContextClass();
 };
 
@@ -77,12 +86,17 @@ export default function PitchShiftedAudio({
   const startTimeRef = useRef<number>(0);
   const pauseOffsetRef = useRef<number>(0);
   const animationFrameRef = useRef<number | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const isIOSDevice = useRef(isIOS());
 
   const ensureAudioContext = useCallback(async () => {
-    if (!audioContextRef.current || audioContextRef.current.state === "closed") {
+    if (
+      !audioContextRef.current ||
+      audioContextRef.current.state === "closed"
+    ) {
       audioContextRef.current = getAudioContext();
     }
-    
+
     if (audioContextRef.current.state === "suspended") {
       try {
         await audioContextRef.current.resume();
@@ -90,9 +104,143 @@ export default function PitchShiftedAudio({
         console.warn("Could not resume audio context:", err);
       }
     }
-    
+
     return audioContextRef.current;
   }, []);
+
+  const processWithWorker = useCallback(
+    (
+      interleaved: Float32Array,
+      sampleRate: number,
+      channels: number,
+      semitones: number
+    ): Promise<Float32Array> => {
+      return new Promise((resolve, reject) => {
+        try {
+          if (!workerRef.current) {
+            workerRef.current = new Worker(
+              new URL("../workers/pitchShiftWorker.ts", import.meta.url),
+              { type: "module" }
+            );
+          }
+        } catch (workerError) {
+          console.warn("Failed to create worker, will use fallback:", workerError);
+          reject(new Error("Worker initialization failed"));
+          return;
+        }
+
+        const worker = workerRef.current;
+
+        const handleMessage = (event: MessageEvent) => {
+          const data = event.data;
+          if (data.type === "progress") {
+            setProcessingProgress(data.percent);
+          } else if (data.type === "complete") {
+            worker.removeEventListener("message", handleMessage);
+            worker.removeEventListener("error", handleError);
+            resolve(data.processed);
+          } else if (data.type === "error") {
+            worker.removeEventListener("message", handleMessage);
+            worker.removeEventListener("error", handleError);
+            reject(new Error(data.message));
+          }
+        };
+
+        const handleError = (err: ErrorEvent) => {
+          worker.removeEventListener("message", handleMessage);
+          worker.removeEventListener("error", handleError);
+          reject(new Error(err.message || "Worker error"));
+        };
+
+        worker.addEventListener("message", handleMessage);
+        worker.addEventListener("error", handleError);
+
+        const interleavedCopy = new Float32Array(interleaved);
+        worker.postMessage(
+          {
+            type: "process",
+            interleaved: interleavedCopy,
+            sampleRate,
+            channels,
+            semitones,
+          },
+          [interleavedCopy.buffer]
+        );
+      });
+    },
+    []
+  );
+
+  const processOnMainThread = useCallback(
+    async (
+      interleaved: Float32Array,
+      sampleRate: number,
+      channels: number,
+      semitones: number
+    ): Promise<Float32Array> => {
+      if (semitones === 0) {
+        return interleaved;
+      }
+
+      const st = new SoundTouch(sampleRate);
+      const pitchRatio = Math.pow(2, semitones / 12);
+      st.pitch = pitchRatio;
+
+      const inputChunkSize = 8192;
+      const totalSamples = interleaved.length;
+      let inputOffset = 0;
+
+      const outputChunks: Float32Array[] = [];
+      const chunkSize = 4096;
+
+      while (inputOffset < totalSamples) {
+        const remaining = totalSamples - inputOffset;
+        const chunkLength = Math.min(inputChunkSize, remaining);
+        const chunk = interleaved.subarray(inputOffset, inputOffset + chunkLength);
+
+        st.inputBuffer.putSamples(chunk);
+        inputOffset += chunkLength;
+
+        st.process();
+
+        while (st.outputBuffer.frameCount > 0) {
+          const available = st.outputBuffer.frameCount;
+          const toReceive = Math.min(available, chunkSize);
+          const outputChunk = new Float32Array(toReceive * channels);
+          st.outputBuffer.receiveSamples(outputChunk, toReceive);
+          outputChunks.push(outputChunk);
+        }
+
+        setProcessingProgress(Math.round((inputOffset / totalSamples) * 100));
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      st.process();
+
+      while (st.outputBuffer.frameCount > 0) {
+        const available = st.outputBuffer.frameCount;
+        const toReceive = Math.min(available, chunkSize);
+        const outputChunk = new Float32Array(toReceive * channels);
+        st.outputBuffer.receiveSamples(outputChunk, toReceive);
+        outputChunks.push(outputChunk);
+      }
+
+      const totalLength = outputChunks.reduce(
+        (acc, chunk) => acc + chunk.length,
+        0
+      );
+      const finalBuffer = new Float32Array(totalLength);
+      let offset = 0;
+      for (const chunk of outputChunks) {
+        finalBuffer.set(chunk, offset);
+        offset += chunk.length;
+      }
+
+      return finalBuffer;
+    },
+    []
+  );
 
   const processAudioWithPitchShift = useCallback(
     async (buffer: AudioBuffer, semitones: number): Promise<AudioBuffer> => {
@@ -109,67 +257,47 @@ export default function PitchShiftedAudio({
       setProcessingProgress(0);
 
       try {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
 
         const sampleRate = buffer.sampleRate;
         const channels = buffer.numberOfChannels;
-        const st = new SoundTouch(sampleRate);
-
-        const pitchRatio = Math.pow(2, semitones / 12);
-        st.pitch = pitchRatio;
-
         const interleaved = asInterleaved(buffer);
-        
-        const inputChunkSize = 8192;
-        const totalSamples = interleaved.length;
-        let inputOffset = 0;
 
-        const outputChunks: Float32Array[] = [];
-        const chunkSize = 4096;
+        let processedData: Float32Array;
 
-        while (inputOffset < totalSamples) {
-          const remaining = totalSamples - inputOffset;
-          const chunkLength = Math.min(inputChunkSize, remaining);
-          const chunk = interleaved.subarray(inputOffset, inputOffset + chunkLength);
-          
-          st.inputBuffer.putSamples(chunk);
-          inputOffset += chunkLength;
-
-          st.process();
-
-          while (st.outputBuffer.frameCount > 0) {
-            const available = st.outputBuffer.frameCount;
-            const toReceive = Math.min(available, chunkSize);
-            const outputChunk = new Float32Array(toReceive * channels);
-            st.outputBuffer.receiveSamples(outputChunk, toReceive);
-            outputChunks.push(outputChunk);
+        if (isIOSDevice.current) {
+          try {
+            processedData = await processWithWorker(
+              interleaved,
+              sampleRate,
+              channels,
+              semitones
+            );
+          } catch (workerError) {
+            console.warn("Worker failed on iOS, trying main thread:", workerError);
+            try {
+              processedData = await processOnMainThread(
+                new Float32Array(interleaved),
+                sampleRate,
+                channels,
+                semitones
+              );
+            } catch (mainThreadError) {
+              console.warn("Main thread also failed, using original audio:", mainThreadError);
+              return buffer;
+            }
           }
-
-          setProcessingProgress(Math.round((inputOffset / totalSamples) * 100));
-          
-          await new Promise(resolve => setTimeout(resolve, 0));
+        } else {
+          processedData = await processOnMainThread(
+            interleaved,
+            sampleRate,
+            channels,
+            semitones
+          );
         }
 
-        st.process();
-        
-        while (st.outputBuffer.frameCount > 0) {
-          const available = st.outputBuffer.frameCount;
-          const toReceive = Math.min(available, chunkSize);
-          const outputChunk = new Float32Array(toReceive * channels);
-          st.outputBuffer.receiveSamples(outputChunk, toReceive);
-          outputChunks.push(outputChunk);
-        }
+        const processedAudio = asPlanar(processedData, sampleRate, channels);
 
-        const totalLength = outputChunks.reduce((acc, chunk) => acc + chunk.length, 0);
-        const finalBuffer = new Float32Array(totalLength);
-        let offset = 0;
-        for (const chunk of outputChunks) {
-          finalBuffer.set(chunk, offset);
-          offset += chunk.length;
-        }
-
-        const processedAudio = asPlanar(finalBuffer, sampleRate, channels);
-        
         processedBufferCacheRef.current.set(semitones, processedAudio);
 
         return processedAudio;
@@ -178,7 +306,7 @@ export default function PitchShiftedAudio({
         setProcessingProgress(0);
       }
     },
-    []
+    [processWithWorker, processOnMainThread]
   );
 
   useEffect(() => {
@@ -195,7 +323,7 @@ export default function PitchShiftedAudio({
         if (!response.ok) throw new Error("Failed to fetch audio");
 
         const arrayBuffer = await response.arrayBuffer();
-        
+
         const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
           ctx.decodeAudioData(
             arrayBuffer,
@@ -236,13 +364,24 @@ export default function PitchShiftedAudio({
     };
   }, [src, ensureAudioContext]);
 
+  useEffect(() => {
+    return () => {
+      if (workerRef.current) {
+        workerRef.current.terminate();
+        workerRef.current = null;
+      }
+    };
+  }, []);
+
   const updateProgress = useCallback(() => {
     if (audioContextRef.current && isPlaying) {
-      const elapsed = audioContextRef.current.currentTime - startTimeRef.current;
-      const bufferDuration = processedBufferCacheRef.current.get(transpose)?.duration || 
-                            originalBufferRef.current?.duration || 
-                            duration;
-      
+      const elapsed =
+        audioContextRef.current.currentTime - startTimeRef.current;
+      const bufferDuration =
+        processedBufferCacheRef.current.get(transpose)?.duration ||
+        originalBufferRef.current?.duration ||
+        duration;
+
       setCurrentTime(Math.min(elapsed, bufferDuration));
 
       if (elapsed < bufferDuration) {
@@ -291,11 +430,10 @@ export default function PitchShiftedAudio({
         };
 
         sourceNodeRef.current = source;
-        
-        const scaledOffset = transpose === 0 ? offset : offset;
-        startTimeRef.current = ctx.currentTime - scaledOffset;
 
-        source.start(0, scaledOffset);
+        startTimeRef.current = ctx.currentTime - offset;
+
+        source.start(0, offset);
         setIsPlaying(true);
         onPlay?.();
 
@@ -305,7 +443,16 @@ export default function PitchShiftedAudio({
         setError("Failed to play audio");
       }
     },
-    [ensureAudioContext, transpose, isMuted, volume, onPlay, onPause, updateProgress, processAudioWithPitchShift]
+    [
+      ensureAudioContext,
+      transpose,
+      isMuted,
+      volume,
+      onPlay,
+      onPause,
+      updateProgress,
+      processAudioWithPitchShift,
+    ]
   );
 
   const stopPlayback = useCallback(() => {
@@ -354,13 +501,16 @@ export default function PitchShiftedAudio({
     [isPlaying, startPlayback, stopPlayback]
   );
 
-  const handleVolumeChange = useCallback((value: number[]) => {
-    const newVolume = value[0];
-    setVolume(newVolume);
-    if (gainNodeRef.current) {
-      gainNodeRef.current.gain.value = isMuted ? 0 : newVolume;
-    }
-  }, [isMuted]);
+  const handleVolumeChange = useCallback(
+    (value: number[]) => {
+      const newVolume = value[0];
+      setVolume(newVolume);
+      if (gainNodeRef.current) {
+        gainNodeRef.current.gain.value = isMuted ? 0 : newVolume;
+      }
+    },
+    [isMuted]
+  );
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
