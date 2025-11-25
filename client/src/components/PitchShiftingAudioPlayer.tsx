@@ -122,6 +122,44 @@ export default function PitchShiftingAudioPlayer({
     return asPlanar(receiver.subarray(0, actualLength), sampleRate, channels);
   }, []);
 
+  const stopPlayback = useCallback(() => {
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.stop();
+        sourceNodeRef.current.disconnect();
+      } catch (e) {
+      }
+      sourceNodeRef.current = null;
+    }
+  }, []);
+
+  const startPlayback = useCallback((fromTime: number = 0) => {
+    if (!processedBufferRef.current) return;
+
+    stopPlayback();
+
+    const ctx = getAudioContext();
+    const source = ctx.createBufferSource();
+    source.buffer = processedBufferRef.current;
+    source.connect(ctx.destination);
+
+    source.onended = () => {
+      setIsPlaying(false);
+      pausedAtRef.current = 0;
+      setCurrentTime(0);
+      onPause?.();
+    };
+
+    sourceNodeRef.current = source;
+    startTimeRef.current = ctx.currentTime;
+    pausedAtRef.current = fromTime;
+
+    const offset = Math.max(0, Math.min(fromTime, processedBufferRef.current.duration - 0.01));
+    source.start(0, offset);
+    setIsPlaying(true);
+    onPlay?.();
+  }, [getAudioContext, stopPlayback, onPlay, onPause]);
+
   useEffect(() => {
     let isCancelled = false;
 
@@ -168,8 +206,9 @@ export default function PitchShiftingAudioPlayer({
 
     return () => {
       isCancelled = true;
+      stopPlayback();
     };
-  }, [audioUrl, getAudioContext]);
+  }, [audioUrl, getAudioContext, processAudioWithPitchShift, stopPlayback]);
 
   useEffect(() => {
     if (!originalBufferRef.current || transpose === processedTransposeRef.current) {
@@ -182,6 +221,7 @@ export default function PitchShiftingAudioPlayer({
 
     if (wasPlaying) {
       stopPlayback();
+      setIsPlaying(false);
     }
 
     const reprocess = async () => {
@@ -209,7 +249,7 @@ export default function PitchShiftingAudioPlayer({
     return () => {
       isCancelled = true;
     };
-  }, [transpose]);
+  }, [transpose, isPlaying, stopPlayback, startPlayback, processAudioWithPitchShift]);
 
   useEffect(() => {
     let animationId: number;
@@ -242,46 +282,6 @@ export default function PitchShiftingAudioPlayer({
       }
     };
   }, [isPlaying, duration, onPause]);
-
-  const stopPlayback = useCallback(() => {
-    if (sourceNodeRef.current) {
-      try {
-        sourceNodeRef.current.stop();
-        sourceNodeRef.current.disconnect();
-      } catch (e) {
-      }
-      sourceNodeRef.current = null;
-    }
-  }, []);
-
-  const startPlayback = useCallback((fromTime: number = 0) => {
-    if (!processedBufferRef.current) return;
-
-    stopPlayback();
-
-    const ctx = getAudioContext();
-    const source = ctx.createBufferSource();
-    source.buffer = processedBufferRef.current;
-    source.connect(ctx.destination);
-
-    source.onended = () => {
-      if (isPlaying) {
-        setIsPlaying(false);
-        pausedAtRef.current = 0;
-        setCurrentTime(0);
-        onPause?.();
-      }
-    };
-
-    sourceNodeRef.current = source;
-    startTimeRef.current = ctx.currentTime;
-    pausedAtRef.current = fromTime;
-
-    const offset = Math.max(0, Math.min(fromTime, processedBufferRef.current.duration - 0.01));
-    source.start(0, offset);
-    setIsPlaying(true);
-    onPlay?.();
-  }, [getAudioContext, stopPlayback, isPlaying, onPlay, onPause]);
 
   const togglePlayPause = useCallback(() => {
     if (isPlaying) {

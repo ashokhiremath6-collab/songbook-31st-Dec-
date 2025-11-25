@@ -70,6 +70,9 @@ Preferred communication style: Simple, everyday language.
   - `fileUrl` (text, required) - Changed from objectPath to fileUrl in actual implementation
   - `fileType` (text, required) - "pdf" or "docx"
   - `isFavorite` (boolean, defaults to false)
+  - `scrollSpeed` (integer, default 50) - Auto-scroll speed in pixels per second
+  - `lineSpacing` (integer, default 13) - Line height multiplied by 10 (1.3 = 13)
+  - `transpose` (integer, default 0) - Audio transpose in semitones (-12 to +12)
 
 **Storage Abstraction**
 - `IStorage` interface defines data access contract
@@ -101,7 +104,13 @@ Preferred communication style: Simple, everyday language.
   - Compact vertical spacing: Line height of 1.3 to minimize vertical scrolling
   - Horizontal scroll: Overflow-x-auto if content exceeds viewport width (minimized by smart auto-fit)
   - Optimized for live performance: Perfect chord alignment, readable text, minimal scrolling
-- Audio backing tracks (MP3/WAV/M4A/OGG) with HTML5 player in both PDF and DOCX viewers
+- Audio backing tracks (MP3/WAV/M4A/OGG) with custom audio player in both PDF and DOCX viewers
+  - **Audio Transposition**: Pitch shifting using SoundTouch library for accurate semitone transposition
+  - Range: -12 to +12 semitones (one octave up or down)
+  - Per-song transpose settings saved to database
+  - Tempo preserved during transposition (pitch changes without speed change)
+  - Web Audio API integration for high-quality playback
+  - Processing indicator shown during pitch shift calculations
 
 ### External Dependencies
 
@@ -120,6 +129,8 @@ Preferred communication style: Simple, everyday language.
 - `tailwindcss` - Utility-first CSS framework
 - `express` - Web server framework
 - `connect-pg-simple` - PostgreSQL session storage (for potential future auth)
+- `soundtouch-ts` - Audio pitch shifting for backing track transposition
+- `mammoth` - DOCX to text extraction for chord sheet rendering
 
 **Development Tools**
 - TypeScript for type safety across full stack
