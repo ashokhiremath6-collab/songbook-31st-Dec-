@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import toWav from "audiobuffer-to-wav";
 
 interface PitchShiftedAudioProps {
   src: string;
@@ -17,76 +18,8 @@ interface PitchShiftedAudioProps {
 }
 
 function audioBufferToWav(buffer: AudioBuffer): Blob {
-  const numChannels = buffer.numberOfChannels;
-  const sampleRate = buffer.sampleRate;
-  const format = 1; // PCM
-  const bitDepth = 16;
-
-  const bytesPerSample = bitDepth / 8;
-  const blockAlign = numChannels * bytesPerSample;
-
-  const dataLength = buffer.length * blockAlign;
-  const bufferLength = 44 + dataLength;
-
-  const arrayBuffer = new ArrayBuffer(bufferLength);
-  const view = new DataView(arrayBuffer);
-
-  // Write WAV header
-  // "RIFF" chunk descriptor
-  view.setUint8(0, 0x52); // R
-  view.setUint8(1, 0x49); // I
-  view.setUint8(2, 0x46); // F
-  view.setUint8(3, 0x46); // F
-  view.setUint32(4, 36 + dataLength, true); // File size - 8
-  view.setUint8(8, 0x57);  // W
-  view.setUint8(9, 0x41);  // A
-  view.setUint8(10, 0x56); // V
-  view.setUint8(11, 0x45); // E
-
-  // "fmt " sub-chunk
-  view.setUint8(12, 0x66); // f
-  view.setUint8(13, 0x6d); // m
-  view.setUint8(14, 0x74); // t
-  view.setUint8(15, 0x20); // (space)
-  view.setUint32(16, 16, true); // Subchunk1Size (16 for PCM)
-  view.setUint16(20, format, true); // AudioFormat (1 = PCM)
-  view.setUint16(22, numChannels, true); // NumChannels
-  view.setUint32(24, sampleRate, true); // SampleRate
-  view.setUint32(28, sampleRate * blockAlign, true); // ByteRate
-  view.setUint16(32, blockAlign, true); // BlockAlign
-  view.setUint16(34, bitDepth, true); // BitsPerSample
-
-  // "data" sub-chunk
-  view.setUint8(36, 0x64); // d
-  view.setUint8(37, 0x61); // a
-  view.setUint8(38, 0x74); // t
-  view.setUint8(39, 0x61); // a
-  view.setUint32(40, dataLength, true); // Subchunk2Size
-
-  // Write interleaved audio data
-  let offset = 44;
-  for (let i = 0; i < buffer.length; i++) {
-    for (let channel = 0; channel < numChannels; channel++) {
-      const sample = buffer.getChannelData(channel)[i];
-      // Clamp sample to [-1, 1] range
-      const clamped = Math.max(-1, Math.min(1, sample));
-      // Convert to 16-bit signed integer with proper rounding
-      // For negative values: multiply by 32768 (0x8000)
-      // For positive values: multiply by 32767 (0x7FFF)
-      let int16: number;
-      if (clamped < 0) {
-        int16 = Math.round(clamped * 32768);
-      } else {
-        int16 = Math.round(clamped * 32767);
-      }
-      // Clamp to valid int16 range
-      int16 = Math.max(-32768, Math.min(32767, int16));
-      view.setInt16(offset, int16, true);
-      offset += 2;
-    }
-  }
-
-  return new Blob([arrayBuffer], { type: "audio/wav" });
+  const wavArrayBuffer = toWav(buffer);
+  return new Blob([wavArrayBuffer], { type: "audio/wav" });
 }
 
 const isIOS = (): boolean => {
