@@ -259,12 +259,23 @@ export default function PitchShiftingAudioPlayer({
 
   useEffect(() => {
     const audio = new Audio();
-    audio.preload = "metadata";
+    audio.preload = "auto"; // Changed from "metadata" to "auto" for better iOS support
+    audio.crossOrigin = "anonymous"; // May help with some CORS issues
+    // iOS Safari specific attributes
+    (audio as any).playsInline = true;
+    (audio as any).webkitPlaysInline = true;
     audioElementRef.current = audio;
     
     const handleLoadedMetadata = () => {
       setDuration(audio.duration);
       setIsLoading(false);
+    };
+    
+    const handleCanPlayThrough = () => {
+      // Additional event for iOS - audio is ready to play through
+      if (isLoading) {
+        setIsLoading(false);
+      }
     };
     
     const handleTimeUpdate = () => {
@@ -280,12 +291,17 @@ export default function PitchShiftingAudioPlayer({
     };
     
     const handleError = (e: Event) => {
-      console.error("Audio element error:", e);
-      setError("Failed to load audio");
+      const audioError = (e.target as HTMLAudioElement)?.error;
+      console.error("Audio element error:", audioError?.message || e);
+      // Don't set error for network issues during preload - user can still tap play
+      if (audioError?.code !== MediaError.MEDIA_ERR_NETWORK) {
+        setError("Failed to load audio");
+      }
       setIsLoading(false);
     };
     
     audio.addEventListener("loadedmetadata", handleLoadedMetadata);
+    audio.addEventListener("canplaythrough", handleCanPlayThrough);
     audio.addEventListener("timeupdate", handleTimeUpdate);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("error", handleError);
@@ -295,13 +311,14 @@ export default function PitchShiftingAudioPlayer({
     
     return () => {
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
+      audio.removeEventListener("canplaythrough", handleCanPlayThrough);
       audio.removeEventListener("timeupdate", handleTimeUpdate);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("error", handleError);
       audio.pause();
       audio.src = "";
     };
-  }, [audioUrl, onPause, useNativeAudio]);
+  }, [audioUrl, onPause, useNativeAudio, isLoading]);
 
   useEffect(() => {
     if (transpose === 0) {
@@ -409,12 +426,48 @@ export default function PitchShiftingAudioPlayer({
     audio.currentTime = fromTime;
     
     try {
-      await audio.play();
+      // iOS Safari requires AudioContext resume even for native audio in some cases
+      if (audioContextRef.current && audioContextRef.current.state === "suspended") {
+        await audioContextRef.current.resume();
+      }
+      
+      // For iOS, we need to ensure the audio element is ready
+      if (audio.readyState < 2) {
+        // Wait for enough data to be loaded
+        await new Promise<void>((resolve, reject) => {
+          const onCanPlay = () => {
+            audio.removeEventListener("canplay", onCanPlay);
+            audio.removeEventListener("error", onError);
+            resolve();
+          };
+          const onError = () => {
+            audio.removeEventListener("canplay", onCanPlay);
+            audio.removeEventListener("error", onError);
+            reject(new Error("Audio load failed"));
+          };
+          audio.addEventListener("canplay", onCanPlay);
+          audio.addEventListener("error", onError);
+          audio.load();
+        });
+      }
+      
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        await playPromise;
+      }
       setIsPlaying(true);
       onPlay?.();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Native audio play failed:", err);
-      setError("Tap play to start audio");
+      // Provide more specific error messages
+      if (err.name === "NotAllowedError") {
+        setError("Tap play again to start audio");
+      } else if (err.name === "AbortError") {
+        // This often happens on iOS when the play is interrupted
+        setError("Audio interrupted - tap play again");
+      } else {
+        setError("Audio playback failed - try again");
+      }
     }
   }, [onPlay]);
 
@@ -449,6 +502,11 @@ export default function PitchShiftingAudioPlayer({
   }, [ensureAudioContext, stopWebAudioPlayback, onPlay, onPause]);
 
   const togglePlayPause = useCallback(async () => {
+    // Clear any previous error when user tries to play
+    if (error) {
+      setError(null);
+    }
+    
     if (isPlaying) {
       if (useNativeAudio) {
         if (audioElementRef.current) {
@@ -465,6 +523,19 @@ export default function PitchShiftingAudioPlayer({
       setIsPlaying(false);
       onPause?.();
     } else {
+      // iOS requires AudioContext to be created/resumed from a user gesture
+      // Create it here if it doesn't exist, ensuring it's from a tap
+      if (!audioContextRef.current) {
+        audioContextRef.current = new AudioContext();
+      }
+      if (audioContextRef.current.state === "suspended") {
+        try {
+          await audioContextRef.current.resume();
+        } catch (e) {
+          console.warn("Failed to resume AudioContext:", e);
+        }
+      }
+      
       if (useNativeAudio) {
         await startNativePlayback(audioElementRef.current?.currentTime || 0);
       } else {
@@ -472,7 +543,7 @@ export default function PitchShiftingAudioPlayer({
         await startWebAudioPlayback(pausedAtRef.current);
       }
     }
-  }, [isPlaying, useNativeAudio, isProcessing, stopWebAudioPlayback, startNativePlayback, startWebAudioPlayback, onPause]);
+  }, [isPlaying, useNativeAudio, isProcessing, error, stopWebAudioPlayback, startNativePlayback, startWebAudioPlayback, onPause]);
 
   const handleSeek = useCallback(async (value: number[]) => {
     const newTime = value[0];
