@@ -542,15 +542,13 @@ export default function PitchShiftedAudio({
         html5AudioRef.current = audio;
         useHtml5Fallback.current = true;
 
-        // Progress update for HTML5 Audio
-        const updateHtml5Progress = () => {
-          if (html5AudioRef.current && !html5AudioRef.current.paused) {
+        // Set up event handlers BEFORE setting src
+        audio.ontimeupdate = () => {
+          if (html5AudioRef.current) {
             setCurrentTime(html5AudioRef.current.currentTime);
-            animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
           }
         };
-
-        // Set up event handlers BEFORE setting src
+        
         audio.onended = () => {
           console.log("[Audio iOS] Playback ended");
           setIsPlaying(false);
@@ -590,7 +588,6 @@ export default function PitchShiftedAudio({
         
         setIsPlaying(true);
         onPlay?.();
-        animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
 
       } catch (err) {
         console.error("[Audio iOS] Error:", err);
