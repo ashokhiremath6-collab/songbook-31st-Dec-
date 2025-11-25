@@ -136,6 +136,7 @@ export default function PitchShiftedAudio({
   // iOS fallback: HTML5 Audio element for reliable playback
   const html5AudioRef = useRef<HTMLAudioElement | null>(null);
   const useHtml5Fallback = useRef(false);
+  const isTogglingRef = useRef(false); // Prevent rapid button taps
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -550,19 +551,6 @@ export default function PitchShiftedAudio({
           pauseOffsetRef.current = 0;
           onPause?.();
         };
-        
-        audio.onplay = () => {
-          console.log("[Audio iOS] onplay fired");
-          setIsPlaying(true);
-        };
-        
-        audio.onpause = () => {
-          console.log("[Audio iOS] onpause fired");
-          // Only set isPlaying false if not at end
-          if (html5AudioRef.current && html5AudioRef.current.currentTime < html5AudioRef.current.duration - 0.1) {
-            pauseOffsetRef.current = html5AudioRef.current.currentTime;
-          }
-        };
 
         // Set source and wait for ready (~1 second buffer for live performance preparation)
         audio.src = audioUrl;
@@ -732,12 +720,22 @@ export default function PitchShiftedAudio({
   }, [onPause]);
 
   const togglePlayPause = useCallback(async () => {
-    if (isLoading || isProcessing) return;
-
-    if (isPlaying) {
-      stopPlayback();
-    } else {
-      await startPlayback(pauseOffsetRef.current);
+    // Prevent rapid taps from causing issues
+    if (isLoading || isProcessing || isTogglingRef.current) return;
+    
+    isTogglingRef.current = true;
+    
+    try {
+      if (isPlaying) {
+        stopPlayback();
+      } else {
+        await startPlayback(pauseOffsetRef.current);
+      }
+    } finally {
+      // Small delay before allowing next toggle to prevent double-tap issues
+      setTimeout(() => {
+        isTogglingRef.current = false;
+      }, 100);
     }
   }, [isPlaying, isLoading, isProcessing, startPlayback, stopPlayback]);
 
