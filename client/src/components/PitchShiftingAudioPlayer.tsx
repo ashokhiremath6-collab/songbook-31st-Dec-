@@ -146,8 +146,6 @@ function asPlanar(
   return output;
 }
 
-const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
-
 export default function PitchShiftingAudioPlayer({
   audioUrl,
   audioType,
@@ -157,6 +155,7 @@ export default function PitchShiftingAudioPlayer({
   onPlay,
   onPause,
 }: PitchShiftingAudioPlayerProps) {
+  const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
@@ -164,8 +163,6 @@ export default function PitchShiftingAudioPlayer({
   const rawAudioDataRef = useRef<ArrayBuffer | null>(null);
   const startTimeRef = useRef<number>(0);
   const pausedAtRef = useRef<number>(0);
-  const audioUrlRef = useRef<string>(audioUrl);
-  const hasUserInteractedRef = useRef<boolean>(false);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -173,7 +170,7 @@ export default function PitchShiftingAudioPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [needsUserAction, setNeedsUserAction] = useState(false);
+  const [useNativeAudio, setUseNativeAudio] = useState(transpose === 0);
 
   const processedTransposeRef = useRef<number>(transpose);
 
@@ -189,11 +186,7 @@ export default function PitchShiftingAudioPlayer({
     const ctx = audioContextRef.current;
     
     if (ctx.state === "suspended") {
-      try {
-        await ctx.resume();
-      } catch (e) {
-        console.warn("Failed to resume AudioContext:", e);
-      }
+      await ctx.resume();
     }
     
     return ctx;
@@ -242,7 +235,7 @@ export default function PitchShiftingAudioPlayer({
     return asPlanar(receiver.subarray(0, actualLength), sampleRate, channels);
   }, []);
 
-  const stopPlayback = useCallback(() => {
+  const stopWebAudioPlayback = useCallback(() => {
     if (sourceNodeRef.current) {
       try {
         sourceNodeRef.current.stop();
@@ -253,61 +246,187 @@ export default function PitchShiftingAudioPlayer({
     }
   }, []);
 
-  const decodeAndProcessAudio = useCallback(async (ctx: AudioContext) => {
-    if (!rawAudioDataRef.current) return;
-    
-    try {
-      const audioBuffer = await ctx.decodeAudioData(rawAudioDataRef.current.slice(0));
-      originalBufferRef.current = audioBuffer;
-      setDuration(audioBuffer.duration);
+  const stopNativePlayback = useCallback(() => {
+    if (audioElementRef.current) {
+      audioElementRef.current.pause();
+    }
+  }, []);
 
-      if (transpose !== 0) {
+  const stopPlayback = useCallback(() => {
+    stopWebAudioPlayback();
+    stopNativePlayback();
+  }, [stopWebAudioPlayback, stopNativePlayback]);
+
+  useEffect(() => {
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audioElementRef.current = audio;
+    
+    const handleLoadedMetadata = () => {
+      setDuration(audio.duration);
+      setIsLoading(false);
+    };
+    
+    const handleTimeUpdate = () => {
+      if (useNativeAudio) {
+        setCurrentTime(audio.currentTime);
+      }
+    };
+    
+    const handleEnded = () => {
+      setIsPlaying(false);
+      setCurrentTime(0);
+      onPause?.();
+    };
+    
+    const handleError = (e: Event) => {
+      console.error("Audio element error:", e);
+      setError("Failed to load audio");
+      setIsLoading(false);
+    };
+    
+    audio.addEventListener("loadedmetadata", handleLoadedMetadata);
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    audio.addEventListener("ended", handleEnded);
+    audio.addEventListener("error", handleError);
+    
+    audio.src = audioUrl;
+    audio.load();
+    
+    return () => {
+      audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+      audio.removeEventListener("ended", handleEnded);
+      audio.removeEventListener("error", handleError);
+      audio.pause();
+      audio.src = "";
+    };
+  }, [audioUrl, onPause, useNativeAudio]);
+
+  useEffect(() => {
+    if (transpose === 0) {
+      setUseNativeAudio(true);
+      stopWebAudioPlayback();
+      return;
+    }
+    
+    setUseNativeAudio(false);
+    stopNativePlayback();
+    
+    let isCancelled = false;
+
+    const prepareTransposedAudio = async () => {
+      try {
+        const ctx = await ensureAudioContext();
+        
         const cacheKey = getCacheKey(transpose);
         const cached = await getCachedAudio(cacheKey);
         
-        if (cached) {
+        if (cached && !isCancelled) {
           const cachedBuffer = arrayBufferToAudioBuffer(cached, ctx);
           processedBufferRef.current = cachedBuffer;
           processedTransposeRef.current = transpose;
-        } else {
-          setIsProcessing(true);
-          const processed = await processAudioWithPitchShift(audioBuffer, transpose);
-          processedBufferRef.current = processed;
-          processedTransposeRef.current = transpose;
-          
-          const cacheData = audioBufferToArrayBuffer(processed);
-          await setCachedAudio(cacheKey, cacheData);
-          setIsProcessing(false);
+          return;
         }
-      } else {
-        processedBufferRef.current = audioBuffer;
-        processedTransposeRef.current = 0;
+        
+        if (!rawAudioDataRef.current) {
+          const response = await fetch(audioUrl);
+          if (!response.ok) throw new Error("Failed to fetch audio");
+          rawAudioDataRef.current = await response.arrayBuffer();
+        }
+        
+        if (isCancelled) return;
+        
+        if (!originalBufferRef.current) {
+          const audioBuffer = await ctx.decodeAudioData(rawAudioDataRef.current.slice(0));
+          originalBufferRef.current = audioBuffer;
+        }
+        
+        if (isCancelled) return;
+        
+        setIsProcessing(true);
+        const processed = await processAudioWithPitchShift(originalBufferRef.current, transpose);
+        
+        if (isCancelled) return;
+        
+        processedBufferRef.current = processed;
+        processedTransposeRef.current = transpose;
+        
+        const cacheData = audioBufferToArrayBuffer(processed);
+        await setCachedAudio(cacheKey, cacheData);
+        
+        setIsProcessing(false);
+      } catch (err) {
+        if (isCancelled) return;
+        console.error("Error preparing transposed audio:", err);
+        setIsProcessing(false);
       }
-      
-      setIsLoading(false);
-      setNeedsUserAction(false);
+    };
+
+    prepareTransposedAudio();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [transpose, audioUrl, ensureAudioContext, getCacheKey, processAudioWithPitchShift, stopWebAudioPlayback, stopNativePlayback]);
+
+  useEffect(() => {
+    let animationId: number;
+
+    const updateTime = () => {
+      if (isPlaying && !useNativeAudio && audioContextRef.current) {
+        const elapsed = audioContextRef.current.currentTime - startTimeRef.current;
+        const newTime = pausedAtRef.current + elapsed;
+        
+        if (newTime >= duration) {
+          setCurrentTime(duration);
+          setIsPlaying(false);
+          pausedAtRef.current = 0;
+          setCurrentTime(0);
+          onPause?.();
+        } else {
+          setCurrentTime(newTime);
+          animationId = requestAnimationFrame(updateTime);
+        }
+      }
+    };
+
+    if (isPlaying && !useNativeAudio) {
+      animationId = requestAnimationFrame(updateTime);
+    }
+
+    return () => {
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+      }
+    };
+  }, [isPlaying, useNativeAudio, duration, onPause]);
+
+  const startNativePlayback = useCallback(async (fromTime: number = 0) => {
+    if (!audioElementRef.current) return;
+    
+    const audio = audioElementRef.current;
+    audio.currentTime = fromTime;
+    
+    try {
+      await audio.play();
+      setIsPlaying(true);
+      onPlay?.();
     } catch (err) {
-      console.error("Error decoding audio:", err);
-      setError("Failed to decode audio");
-      setIsLoading(false);
+      console.error("Native audio play failed:", err);
+      setError("Tap play to start audio");
     }
-  }, [transpose, getCacheKey, processAudioWithPitchShift]);
+  }, [onPlay]);
 
-  const startPlayback = useCallback(async (fromTime: number = 0) => {
-    hasUserInteractedRef.current = true;
-    
-    const ctx = await ensureAudioContext();
-    
+  const startWebAudioPlayback = useCallback(async (fromTime: number = 0) => {
     if (!processedBufferRef.current) {
-      if (rawAudioDataRef.current && !originalBufferRef.current) {
-        setIsLoading(true);
-        await decodeAndProcessAudio(ctx);
-      }
-      if (!processedBufferRef.current) return;
+      console.warn("No processed buffer available");
+      return;
     }
 
-    stopPlayback();
+    stopWebAudioPlayback();
 
+    const ctx = await ensureAudioContext();
     const source = ctx.createBufferSource();
     source.buffer = processedBufferRef.current;
     source.connect(ctx.destination);
@@ -327,193 +446,72 @@ export default function PitchShiftingAudioPlayer({
     source.start(0, offset);
     setIsPlaying(true);
     onPlay?.();
-  }, [ensureAudioContext, stopPlayback, onPlay, onPause, decodeAndProcessAudio]);
-
-  useEffect(() => {
-    let isCancelled = false;
-    audioUrlRef.current = audioUrl;
-
-    const loadAudio = async () => {
-      setIsLoading(true);
-      setError(null);
-      setNeedsUserAction(false);
-
-      try {
-        const response = await fetch(audioUrl);
-        if (!response.ok) {
-          throw new Error("Failed to fetch audio");
-        }
-        const arrayBuffer = await response.arrayBuffer();
-        
-        if (isCancelled) return;
-        
-        rawAudioDataRef.current = arrayBuffer;
-        
-        if (isIOS && !hasUserInteractedRef.current) {
-          setNeedsUserAction(true);
-          setIsLoading(false);
-          return;
-        }
-        
-        const ctx = await ensureAudioContext();
-        if (isCancelled) return;
-        
-        await decodeAndProcessAudio(ctx);
-      } catch (err) {
-        if (isCancelled) return;
-        console.error("Error loading audio:", err);
-        setError("Failed to load audio");
-        setIsLoading(false);
-      }
-    };
-
-    loadAudio();
-
-    return () => {
-      isCancelled = true;
-      stopPlayback();
-    };
-  }, [audioUrl, ensureAudioContext, decodeAndProcessAudio, stopPlayback]);
-
-  useEffect(() => {
-    if (!originalBufferRef.current || transpose === processedTransposeRef.current) {
-      return;
-    }
-
-    let isCancelled = false;
-    const wasPlaying = isPlaying;
-    const currentPos = pausedAtRef.current;
-
-    if (wasPlaying) {
-      stopPlayback();
-      setIsPlaying(false);
-    }
-
-    const reprocess = async () => {
-      const cacheKey = getCacheKey(transpose);
-      const cached = await getCachedAudio(cacheKey);
-      
-      if (cached && !isCancelled) {
-        const ctx = await ensureAudioContext();
-        const cachedBuffer = arrayBufferToAudioBuffer(cached, ctx);
-        processedBufferRef.current = cachedBuffer;
-        processedTransposeRef.current = transpose;
-        
-        if (wasPlaying) {
-          await startPlayback(currentPos);
-        }
-        return;
-      }
-      
-      setIsProcessing(true);
-      try {
-        const processed = await processAudioWithPitchShift(originalBufferRef.current!, transpose);
-        if (isCancelled) return;
-        
-        processedBufferRef.current = processed;
-        processedTransposeRef.current = transpose;
-        
-        const cacheData = audioBufferToArrayBuffer(processed);
-        await setCachedAudio(cacheKey, cacheData);
-        
-        setIsProcessing(false);
-
-        if (wasPlaying) {
-          await startPlayback(currentPos);
-        }
-      } catch (err) {
-        if (isCancelled) return;
-        console.error("Error processing audio:", err);
-        setIsProcessing(false);
-      }
-    };
-
-    reprocess();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [transpose, isPlaying, stopPlayback, startPlayback, processAudioWithPitchShift, getCacheKey, ensureAudioContext]);
-
-  useEffect(() => {
-    let animationId: number;
-
-    const updateTime = () => {
-      if (isPlaying && audioContextRef.current) {
-        const elapsed = audioContextRef.current.currentTime - startTimeRef.current;
-        const newTime = pausedAtRef.current + elapsed;
-        
-        if (newTime >= duration) {
-          setCurrentTime(duration);
-          setIsPlaying(false);
-          pausedAtRef.current = 0;
-          setCurrentTime(0);
-          onPause?.();
-        } else {
-          setCurrentTime(newTime);
-          animationId = requestAnimationFrame(updateTime);
-        }
-      }
-    };
-
-    if (isPlaying) {
-      animationId = requestAnimationFrame(updateTime);
-    }
-
-    return () => {
-      if (animationId) {
-        cancelAnimationFrame(animationId);
-      }
-    };
-  }, [isPlaying, duration, onPause]);
+  }, [ensureAudioContext, stopWebAudioPlayback, onPlay, onPause]);
 
   const togglePlayPause = useCallback(async () => {
-    hasUserInteractedRef.current = true;
-    
-    if (needsUserAction) {
-      setIsLoading(true);
-      const ctx = await ensureAudioContext();
-      await decodeAndProcessAudio(ctx);
-      await startPlayback(0);
-      return;
-    }
-    
     if (isPlaying) {
-      const ctx = audioContextRef.current;
-      if (ctx) {
-        const elapsed = ctx.currentTime - startTimeRef.current;
-        pausedAtRef.current = pausedAtRef.current + elapsed;
+      if (useNativeAudio) {
+        if (audioElementRef.current) {
+          audioElementRef.current.pause();
+        }
+      } else {
+        const ctx = audioContextRef.current;
+        if (ctx) {
+          const elapsed = ctx.currentTime - startTimeRef.current;
+          pausedAtRef.current = pausedAtRef.current + elapsed;
+        }
+        stopWebAudioPlayback();
       }
-      stopPlayback();
       setIsPlaying(false);
       onPause?.();
     } else {
-      await startPlayback(pausedAtRef.current);
+      if (useNativeAudio) {
+        await startNativePlayback(audioElementRef.current?.currentTime || 0);
+      } else {
+        if (isProcessing) return;
+        await startWebAudioPlayback(pausedAtRef.current);
+      }
     }
-  }, [isPlaying, stopPlayback, startPlayback, onPause, needsUserAction, ensureAudioContext, decodeAndProcessAudio]);
+  }, [isPlaying, useNativeAudio, isProcessing, stopWebAudioPlayback, startNativePlayback, startWebAudioPlayback, onPause]);
 
   const handleSeek = useCallback(async (value: number[]) => {
     const newTime = value[0];
-    pausedAtRef.current = newTime;
-    setCurrentTime(newTime);
-
-    if (isPlaying) {
-      await startPlayback(newTime);
+    
+    if (useNativeAudio) {
+      if (audioElementRef.current) {
+        audioElementRef.current.currentTime = newTime;
+      }
+      setCurrentTime(newTime);
+    } else {
+      pausedAtRef.current = newTime;
+      setCurrentTime(newTime);
+      
+      if (isPlaying) {
+        await startWebAudioPlayback(newTime);
+      }
     }
-  }, [isPlaying, startPlayback]);
+  }, [useNativeAudio, isPlaying, startWebAudioPlayback]);
 
   const adjustTranspose = useCallback((delta: number) => {
     const newTranspose = Math.max(-12, Math.min(12, transpose + delta));
     if (newTranspose !== transpose) {
+      if (isPlaying) {
+        stopPlayback();
+        setIsPlaying(false);
+      }
       onTransposeChange(newTranspose);
     }
-  }, [transpose, onTransposeChange]);
+  }, [transpose, onTransposeChange, isPlaying, stopPlayback]);
 
   const resetTranspose = useCallback(() => {
     if (transpose !== 0) {
+      if (isPlaying) {
+        stopPlayback();
+        setIsPlaying(false);
+      }
       onTransposeChange(0);
     }
-  }, [transpose, onTransposeChange]);
+  }, [transpose, onTransposeChange, isPlaying, stopPlayback]);
 
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -541,10 +539,10 @@ export default function PitchShiftingAudioPlayer({
           size="icon"
           variant="outline"
           onClick={togglePlayPause}
-          disabled={isLoading || isProcessing}
+          disabled={isLoading || (isProcessing && !useNativeAudio && transpose !== 0)}
           data-testid="button-audio-play-pause"
         >
-          {isLoading || isProcessing ? (
+          {isLoading || (isProcessing && !useNativeAudio && transpose !== 0) ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : isPlaying ? (
             <Pause className="h-4 w-4" />
@@ -554,7 +552,7 @@ export default function PitchShiftingAudioPlayer({
         </Button>
 
         <span className="text-sm text-muted-foreground min-w-[4rem]" data-testid="text-audio-time">
-          {needsUserAction ? "Tap play" : `${formatTime(currentTime)} / ${formatTime(duration)}`}
+          {formatTime(currentTime)} / {formatTime(duration)}
         </span>
 
         <Slider
@@ -563,7 +561,7 @@ export default function PitchShiftingAudioPlayer({
           step={0.1}
           onValueChange={handleSeek}
           className="flex-1 min-w-[100px]"
-          disabled={isLoading || needsUserAction}
+          disabled={isLoading}
           data-testid="slider-audio-seek"
         />
 
