@@ -259,23 +259,12 @@ export default function PitchShiftingAudioPlayer({
 
   useEffect(() => {
     const audio = new Audio();
-    audio.preload = "auto"; // Changed from "metadata" to "auto" for better iOS support
-    audio.crossOrigin = "anonymous"; // May help with some CORS issues
-    // iOS Safari specific attributes
-    (audio as any).playsInline = true;
-    (audio as any).webkitPlaysInline = true;
+    audio.preload = "metadata";
     audioElementRef.current = audio;
     
     const handleLoadedMetadata = () => {
       setDuration(audio.duration);
       setIsLoading(false);
-    };
-    
-    const handleCanPlayThrough = () => {
-      // Additional event for iOS - audio is ready to play through
-      if (isLoading) {
-        setIsLoading(false);
-      }
     };
     
     const handleTimeUpdate = () => {
@@ -291,17 +280,12 @@ export default function PitchShiftingAudioPlayer({
     };
     
     const handleError = (e: Event) => {
-      const audioError = (e.target as HTMLAudioElement)?.error;
-      console.error("Audio element error:", audioError?.message || e);
-      // Don't set error for network issues during preload - user can still tap play
-      if (audioError?.code !== MediaError.MEDIA_ERR_NETWORK) {
-        setError("Failed to load audio");
-      }
+      console.error("Audio element error:", e);
+      setError("Failed to load audio");
       setIsLoading(false);
     };
     
     audio.addEventListener("loadedmetadata", handleLoadedMetadata);
-    audio.addEventListener("canplaythrough", handleCanPlayThrough);
     audio.addEventListener("timeupdate", handleTimeUpdate);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("error", handleError);
@@ -311,14 +295,13 @@ export default function PitchShiftingAudioPlayer({
     
     return () => {
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
-      audio.removeEventListener("canplaythrough", handleCanPlayThrough);
       audio.removeEventListener("timeupdate", handleTimeUpdate);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("error", handleError);
       audio.pause();
       audio.src = "";
     };
-  }, [audioUrl, onPause, useNativeAudio, isLoading]);
+  }, [audioUrl, onPause, useNativeAudio]);
 
   useEffect(() => {
     if (transpose === 0) {
