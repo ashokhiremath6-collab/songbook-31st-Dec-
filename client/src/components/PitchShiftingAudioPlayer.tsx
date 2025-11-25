@@ -9,9 +9,107 @@ interface PitchShiftingAudioPlayerProps {
   audioUrl: string;
   audioType: string;
   transpose: number;
+  songId: string;
   onTransposeChange: (transpose: number) => void;
   onPlay?: () => void;
   onPause?: () => void;
+}
+
+const DB_NAME = "songbook-audio-cache";
+const DB_VERSION = 1;
+const STORE_NAME = "transposed-audio";
+
+async function openDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    
+    request.onupgradeneeded = (event) => {
+      const db = (event.target as IDBOpenDBRequest).result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+  });
+}
+
+async function getCachedAudio(key: string): Promise<ArrayBuffer | null> {
+  try {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readonly");
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.get(key);
+      
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result || null);
+    });
+  } catch (e) {
+    console.warn("IndexedDB not available:", e);
+    return null;
+  }
+}
+
+async function setCachedAudio(key: string, data: ArrayBuffer): Promise<void> {
+  try {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      const store = transaction.objectStore(STORE_NAME);
+      const request = store.put(data, key);
+      
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve();
+    });
+  } catch (e) {
+    console.warn("Failed to cache audio:", e);
+  }
+}
+
+function audioBufferToArrayBuffer(audioBuffer: AudioBuffer): ArrayBuffer {
+  const channels = audioBuffer.numberOfChannels;
+  const length = audioBuffer.length;
+  const sampleRate = audioBuffer.sampleRate;
+  
+  const headerSize = 12;
+  const dataSize = channels * length * 4;
+  const buffer = new ArrayBuffer(headerSize + dataSize);
+  const view = new DataView(buffer);
+  
+  view.setUint32(0, channels, true);
+  view.setUint32(4, length, true);
+  view.setUint32(8, sampleRate, true);
+  
+  const floatArray = new Float32Array(buffer, headerSize);
+  for (let c = 0; c < channels; c++) {
+    const channelData = audioBuffer.getChannelData(c);
+    for (let i = 0; i < length; i++) {
+      floatArray[c * length + i] = channelData[i];
+    }
+  }
+  
+  return buffer;
+}
+
+function arrayBufferToAudioBuffer(buffer: ArrayBuffer, audioContext: AudioContext): AudioBuffer {
+  const view = new DataView(buffer);
+  const channels = view.getUint32(0, true);
+  const length = view.getUint32(4, true);
+  const sampleRate = view.getUint32(8, true);
+  
+  const audioBuffer = audioContext.createBuffer(channels, length, sampleRate);
+  const floatArray = new Float32Array(buffer, 12);
+  
+  for (let c = 0; c < channels; c++) {
+    const channelData = audioBuffer.getChannelData(c);
+    for (let i = 0; i < length; i++) {
+      channelData[i] = floatArray[c * length + i];
+    }
+  }
+  
+  return audioBuffer;
 }
 
 function asInterleaved(ab: AudioBuffer): Float32Array {
@@ -52,6 +150,7 @@ export default function PitchShiftingAudioPlayer({
   audioUrl,
   audioType,
   transpose,
+  songId,
   onTransposeChange,
   onPlay,
   onPause,
@@ -62,6 +161,7 @@ export default function PitchShiftingAudioPlayer({
   const processedBufferRef = useRef<AudioBuffer | null>(null);
   const startTimeRef = useRef<number>(0);
   const pausedAtRef = useRef<number>(0);
+  const audioUrlRef = useRef<string>(audioUrl);
   
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,10 +172,19 @@ export default function PitchShiftingAudioPlayer({
 
   const processedTransposeRef = useRef<number>(transpose);
 
-  const getAudioContext = useCallback(() => {
+  const getCacheKey = useCallback((semitones: number) => {
+    return `${songId}_${audioUrl}_${semitones}`;
+  }, [songId, audioUrl]);
+
+  const getAudioContext = useCallback(async () => {
     if (!audioContextRef.current) {
       audioContextRef.current = new AudioContext();
     }
+    
+    if (audioContextRef.current.state === "suspended") {
+      await audioContextRef.current.resume();
+    }
+    
     return audioContextRef.current;
   }, []);
 
@@ -133,12 +242,12 @@ export default function PitchShiftingAudioPlayer({
     }
   }, []);
 
-  const startPlayback = useCallback((fromTime: number = 0) => {
+  const startPlayback = useCallback(async (fromTime: number = 0) => {
     if (!processedBufferRef.current) return;
 
     stopPlayback();
 
-    const ctx = getAudioContext();
+    const ctx = await getAudioContext();
     const source = ctx.createBufferSource();
     source.buffer = processedBufferRef.current;
     source.connect(ctx.destination);
@@ -162,13 +271,36 @@ export default function PitchShiftingAudioPlayer({
 
   useEffect(() => {
     let isCancelled = false;
+    audioUrlRef.current = audioUrl;
 
     const loadAudio = async () => {
       setIsLoading(true);
       setError(null);
 
       try {
-        const ctx = getAudioContext();
+        const ctx = await getAudioContext();
+        
+        if (transpose !== 0) {
+          const cacheKey = getCacheKey(transpose);
+          const cached = await getCachedAudio(cacheKey);
+          
+          if (cached && !isCancelled) {
+            const cachedBuffer = arrayBufferToAudioBuffer(cached, ctx);
+            processedBufferRef.current = cachedBuffer;
+            processedTransposeRef.current = transpose;
+            setDuration(cachedBuffer.duration);
+            setIsLoading(false);
+            
+            const response = await fetch(audioUrl);
+            if (response.ok && !isCancelled) {
+              const arrayBuffer = await response.arrayBuffer();
+              const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+              originalBufferRef.current = audioBuffer;
+            }
+            return;
+          }
+        }
+        
         const response = await fetch(audioUrl);
         if (!response.ok) {
           throw new Error("Failed to fetch audio");
@@ -187,6 +319,10 @@ export default function PitchShiftingAudioPlayer({
           if (isCancelled) return;
           processedBufferRef.current = processed;
           processedTransposeRef.current = transpose;
+          
+          const cacheData = audioBufferToArrayBuffer(processed);
+          await setCachedAudio(getCacheKey(transpose), cacheData);
+          
           setIsProcessing(false);
         } else {
           processedBufferRef.current = audioBuffer;
@@ -208,7 +344,7 @@ export default function PitchShiftingAudioPlayer({
       isCancelled = true;
       stopPlayback();
     };
-  }, [audioUrl, getAudioContext, processAudioWithPitchShift, stopPlayback]);
+  }, [audioUrl, getAudioContext, processAudioWithPitchShift, stopPlayback, transpose, getCacheKey]);
 
   useEffect(() => {
     if (!originalBufferRef.current || transpose === processedTransposeRef.current) {
@@ -225,6 +361,21 @@ export default function PitchShiftingAudioPlayer({
     }
 
     const reprocess = async () => {
+      const cacheKey = getCacheKey(transpose);
+      const cached = await getCachedAudio(cacheKey);
+      
+      if (cached && !isCancelled) {
+        const ctx = await getAudioContext();
+        const cachedBuffer = arrayBufferToAudioBuffer(cached, ctx);
+        processedBufferRef.current = cachedBuffer;
+        processedTransposeRef.current = transpose;
+        
+        if (wasPlaying) {
+          await startPlayback(currentPos);
+        }
+        return;
+      }
+      
       setIsProcessing(true);
       try {
         const processed = await processAudioWithPitchShift(originalBufferRef.current!, transpose);
@@ -232,10 +383,14 @@ export default function PitchShiftingAudioPlayer({
         
         processedBufferRef.current = processed;
         processedTransposeRef.current = transpose;
+        
+        const cacheData = audioBufferToArrayBuffer(processed);
+        await setCachedAudio(cacheKey, cacheData);
+        
         setIsProcessing(false);
 
         if (wasPlaying) {
-          startPlayback(currentPos);
+          await startPlayback(currentPos);
         }
       } catch (err) {
         if (isCancelled) return;
@@ -249,7 +404,7 @@ export default function PitchShiftingAudioPlayer({
     return () => {
       isCancelled = true;
     };
-  }, [transpose, isPlaying, stopPlayback, startPlayback, processAudioWithPitchShift]);
+  }, [transpose, isPlaying, stopPlayback, startPlayback, processAudioWithPitchShift, getCacheKey, getAudioContext]);
 
   useEffect(() => {
     let animationId: number;
@@ -283,7 +438,7 @@ export default function PitchShiftingAudioPlayer({
     };
   }, [isPlaying, duration, onPause]);
 
-  const togglePlayPause = useCallback(() => {
+  const togglePlayPause = useCallback(async () => {
     if (isPlaying) {
       const ctx = audioContextRef.current;
       if (ctx) {
@@ -294,17 +449,17 @@ export default function PitchShiftingAudioPlayer({
       setIsPlaying(false);
       onPause?.();
     } else {
-      startPlayback(pausedAtRef.current);
+      await startPlayback(pausedAtRef.current);
     }
   }, [isPlaying, stopPlayback, startPlayback, onPause]);
 
-  const handleSeek = useCallback((value: number[]) => {
+  const handleSeek = useCallback(async (value: number[]) => {
     const newTime = value[0];
     pausedAtRef.current = newTime;
     setCurrentTime(newTime);
 
     if (isPlaying) {
-      startPlayback(newTime);
+      await startPlayback(newTime);
     }
   }, [isPlaying, startPlayback]);
 
@@ -342,7 +497,7 @@ export default function PitchShiftingAudioPlayer({
 
   return (
     <div className="px-6 py-3 border-b border-border bg-muted/30">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <Button
           size="icon"
           variant="outline"
@@ -368,12 +523,12 @@ export default function PitchShiftingAudioPlayer({
           max={duration || 100}
           step={0.1}
           onValueChange={handleSeek}
-          className="flex-1"
+          className="flex-1 min-w-[100px]"
           disabled={isLoading}
           data-testid="slider-audio-seek"
         />
 
-        <div className="h-6 w-px bg-border" />
+        <div className="h-6 w-px bg-border hidden sm:block" />
 
         <div className="flex items-center gap-1">
           <Button
