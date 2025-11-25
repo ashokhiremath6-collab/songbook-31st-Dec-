@@ -366,20 +366,30 @@ export default function PitchShiftedAudio({
     const loadAudio = async () => {
       setIsLoading(true);
       setError(null);
+      console.log("[Audio] Loading audio from:", src, "iOS:", isIOSDevice.current);
 
       try {
         const ctx = await ensureAudioContext();
+        console.log("[Audio] Got AudioContext, state:", ctx.state);
 
         const response = await fetch(src);
-        if (!response.ok) throw new Error("Failed to fetch audio");
+        if (!response.ok) throw new Error("Failed to fetch audio: " + response.status);
+        console.log("[Audio] Fetched audio, content-type:", response.headers.get("content-type"));
 
         const arrayBuffer = await response.arrayBuffer();
+        console.log("[Audio] Got ArrayBuffer, size:", arrayBuffer.byteLength, "bytes");
 
         const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
           ctx.decodeAudioData(
             arrayBuffer,
-            (buffer) => resolve(buffer),
-            (err) => reject(err || new Error("Failed to decode audio"))
+            (buffer) => {
+              console.log("[Audio] Decoded successfully:", buffer.duration, "sec,", buffer.sampleRate, "Hz,", buffer.numberOfChannels, "ch");
+              resolve(buffer);
+            },
+            (err) => {
+              console.error("[Audio] Decode failed:", err);
+              reject(err || new Error("Failed to decode audio"));
+            }
           );
         });
 
@@ -388,10 +398,11 @@ export default function PitchShiftedAudio({
         originalBufferRef.current = audioBuffer;
         processedBufferCacheRef.current.clear();
         setDuration(audioBuffer.duration);
+        console.log("[Audio] Audio loaded and ready");
       } catch (err) {
-        console.error("Error loading audio:", err);
+        console.error("[Audio] Error loading audio:", err);
         if (!cancelled) {
-          setError("Failed to load audio");
+          setError("Failed to load audio: " + (err instanceof Error ? err.message : String(err)));
         }
       } finally {
         if (!cancelled) {
@@ -449,12 +460,30 @@ export default function PitchShiftedAudio({
   const startPlayback = useCallback(
     async (offset: number = 0) => {
       try {
+        console.log("[Audio] Starting playback, iOS:", isIOSDevice.current, "transpose:", transpose, "offset:", offset);
+        
         const ctx = await ensureAudioContext();
+        console.log("[Audio] AudioContext state:", ctx.state, "sampleRate:", ctx.sampleRate);
+        
+        // iOS requires explicit resume from user gesture
+        if (ctx.state === "suspended") {
+          console.log("[Audio] Context suspended, attempting resume...");
+          await ctx.resume();
+          console.log("[Audio] Context resumed, new state:", ctx.state);
+        }
+        
         const originalBuffer = originalBufferRef.current;
 
-        if (!originalBuffer) return;
+        if (!originalBuffer) {
+          console.error("[Audio] No original buffer loaded");
+          setError("Audio not loaded yet");
+          return;
+        }
+        
+        console.log("[Audio] Original buffer:", originalBuffer.duration, "sec,", originalBuffer.sampleRate, "Hz");
 
         const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
+        console.log("[Audio] Processed buffer ready:", buffer.duration, "sec");
 
         if (sourceNodeRef.current) {
           try {
@@ -474,6 +503,7 @@ export default function PitchShiftedAudio({
         source.connect(gainNodeRef.current);
 
         source.onended = () => {
+          console.log("[Audio] Playback ended");
           setIsPlaying(false);
           setCurrentTime(0);
           pauseOffsetRef.current = 0;
@@ -484,14 +514,16 @@ export default function PitchShiftedAudio({
 
         startTimeRef.current = ctx.currentTime - offset;
 
+        console.log("[Audio] Starting source at offset:", offset);
         source.start(0, offset);
         setIsPlaying(true);
         onPlay?.();
+        console.log("[Audio] Playback started successfully");
 
         animationFrameRef.current = requestAnimationFrame(updateProgress);
       } catch (err) {
-        console.error("Error starting playback:", err);
-        setError("Failed to play audio");
+        console.error("[Audio] Error starting playback:", err);
+        setError("Failed to play audio: " + (err instanceof Error ? err.message : String(err)));
       }
     },
     [
