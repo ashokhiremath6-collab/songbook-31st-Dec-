@@ -412,11 +412,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             onPause={handleAudioPause}
             onTransposeChange={handleTransposeChange}
             songId={song.id}
-            onSaveTransposed={() => {
-              setTranspose(0);
-              queryClient.invalidateQueries({ queryKey: ['/api/songs'] });
-              queryClient.invalidateQueries({ queryKey: ['/api/songs', song.id] });
-            }}
+            songTitle={song.title}
           />
         )}
 
@@ -690,11 +686,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           onPause={handleAudioPause}
           onTransposeChange={handleTransposeChange}
           songId={song.id}
-          onSaveTransposed={() => {
-            setTranspose(0);
-            queryClient.invalidateQueries({ queryKey: ['/api/songs'] });
-            queryClient.invalidateQueries({ queryKey: ['/api/songs', song.id] });
-          }}
+          songTitle={song.title}
         />
       )}
 

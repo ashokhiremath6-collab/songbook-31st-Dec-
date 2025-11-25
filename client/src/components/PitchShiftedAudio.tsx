@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SoundTouch } from "soundtouch-ts";
-import { Play, Pause, Volume2, VolumeX, Loader2, Save } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Loader2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -10,10 +10,10 @@ interface PitchShiftedAudioProps {
   src: string;
   transpose: number;
   songId: string;
+  songTitle?: string;
   onPlay?: () => void;
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
-  onSaveTransposed?: () => void;
 }
 
 function audioBufferToWav(buffer: AudioBuffer): Blob {
@@ -117,16 +117,16 @@ export default function PitchShiftedAudio({
   src,
   transpose,
   songId,
+  songTitle,
   onPlay,
   onPause,
   onTransposeChange,
-  onSaveTransposed,
 }: PitchShiftedAudioProps) {
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -593,18 +593,16 @@ export default function PitchShiftedAudio({
     [transpose, onTransposeChange]
   );
 
-  const saveTransposed = useCallback(async () => {
-    if (!originalBufferRef.current || transpose === 0 || isSaving) return;
+  const exportTransposed = useCallback(async () => {
+    if (!originalBufferRef.current || transpose === 0 || isExporting) return;
 
-    setIsSaving(true);
+    setIsExporting(true);
     setError(null);
 
     try {
-      stopPlayback();
-
       toast({
-        title: "Processing audio...",
-        description: `Transposing ${transpose > 0 ? "+" : ""}${transpose} semitones`,
+        title: "Preparing export...",
+        description: `Processing ${transpose > 0 ? "+" : ""}${transpose} semitones`,
       });
 
       // Try to use cached buffer first (from playback), otherwise process
@@ -618,90 +616,53 @@ export default function PitchShiftedAudio({
       }
 
       // Verify the buffer has actual audio data
-      console.log("Processed buffer info:", {
-        duration: processedBuffer.duration,
-        length: processedBuffer.length,
-        channels: processedBuffer.numberOfChannels,
-        sampleRate: processedBuffer.sampleRate,
-        fromCache: processedBufferCacheRef.current.has(transpose)
-      });
-      
       const channelData = processedBuffer.getChannelData(0);
       let hasAudio = false;
-      let maxSample = 0;
       for (let i = 0; i < Math.min(channelData.length, 50000); i++) {
-        const absVal = Math.abs(channelData[i]);
-        if (absVal > maxSample) maxSample = absVal;
-        if (absVal > 0.0001) {
+        if (Math.abs(channelData[i]) > 0.0001) {
           hasAudio = true;
+          break;
         }
       }
       
-      console.log("Audio data check:", { hasAudio, maxSample, firstSamples: Array.from(channelData.slice(0, 10)) });
-      
       if (!hasAudio) {
-        console.error("Processed audio buffer appears to be silent");
-        throw new Error("Audio processing failed - buffer is empty. Try playing the audio first, then save.");
+        throw new Error("Audio processing failed. Try playing the audio first, then export.");
       }
 
       const wavBlob = audioBufferToWav(processedBuffer);
-      console.log("WAV blob size:", wavBlob.size);
 
-      const uploadRes = await fetch("/api/objects/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      
-      if (!uploadRes.ok) {
-        throw new Error("Failed to get upload URL");
-      }
-      
-      const { uploadURL, objectPath } = await uploadRes.json();
+      // Generate filename with transpose info
+      const baseName = songTitle ? songTitle.replace(/[^a-zA-Z0-9]/g, '_') : 'track';
+      const transposeLabel = transpose > 0 ? `+${transpose}` : `${transpose}`;
+      const fileName = `${baseName}_transposed_${transposeLabel}_semitones.wav`;
 
-      const uploadResponse = await fetch(uploadURL, {
-        method: "PUT",
-        body: wavBlob,
-        headers: { "Content-Type": "audio/wav" },
-      });
-
-      if (!uploadResponse.ok) {
-        throw new Error("Failed to upload transposed audio");
-      }
-
-      const updateResponse = await fetch(`/api/songs/${songId}/replace-audio`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audioObjectPath: objectPath,
-          audioFileName: "transposed.wav",
-          audioFileType: "wav",
-        }),
-      });
-
-      if (!updateResponse.ok) {
-        const errorData = await updateResponse.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to update song with transposed audio");
-      }
+      // Create download link and trigger download
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
 
       toast({
-        title: "Audio saved!",
-        description: "Transposed audio has been permanently saved.",
+        title: "Export complete!",
+        description: `Downloaded: ${fileName}`,
       });
-
-      onSaveTransposed?.();
     } catch (err) {
-      console.error("Error saving transposed audio:", err);
-      const errorMessage = err instanceof Error ? err.message : "Failed to save transposed audio";
+      console.error("Error exporting transposed audio:", err);
+      const errorMessage = err instanceof Error ? err.message : "Failed to export transposed audio";
       setError(errorMessage);
       toast({
-        title: "Save failed",
+        title: "Export failed",
         description: errorMessage,
         variant: "destructive",
       });
     } finally {
-      setIsSaving(false);
+      setIsExporting(false);
     }
-  }, [originalBufferRef, transpose, isSaving, songId, stopPlayback, processAudioWithPitchShift, onSaveTransposed, toast]);
+  }, [originalBufferRef, transpose, isExporting, songTitle, processAudioWithPitchShift, toast]);
 
   useEffect(() => {
     if (isPlaying && originalBufferRef.current && !isProcessing) {
@@ -811,24 +772,24 @@ export default function PitchShiftedAudio({
           </Button>
         </div>
 
-        {transpose !== 0 && !isProcessing && !isSaving && (
+        {transpose !== 0 && !isProcessing && !isExporting && (
           <Button
             size="sm"
-            variant="default"
-            onClick={saveTransposed}
-            disabled={isLoading || isProcessing || isSaving}
-            data-testid="button-save-transposed"
-            title="Save transposed audio permanently"
+            variant="outline"
+            onClick={exportTransposed}
+            disabled={isLoading || isProcessing || isExporting}
+            data-testid="button-export-transposed"
+            title="Download transposed audio file"
             className="flex-shrink-0"
           >
-            <Save className="h-4 w-4 mr-1" />
-            Save
+            <Download className="h-4 w-4 mr-1" />
+            Export
           </Button>
         )}
 
-        {(isProcessing || isSaving) && (
+        {(isProcessing || isExporting) && (
           <span className="text-xs text-muted-foreground flex-shrink-0">
-            {isSaving ? "Saving..." : `Processing... ${processingProgress}%`}
+            {isExporting ? "Exporting..." : `Processing... ${processingProgress}%`}
           </span>
         )}
       </div>
