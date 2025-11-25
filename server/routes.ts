@@ -221,6 +221,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Replace audio with transposed version
+  app.post("/api/songs/:id/replace-audio", async (req, res) => {
+    try {
+      const replaceAudioSchema = z.object({
+        audioObjectPath: z.string().startsWith("/objects/"),
+        audioFileName: z.string().min(1),
+        audioFileType: z.string().min(1),
+      });
+      const validatedData = replaceAudioSchema.parse(req.body);
+
+      // Validate the uploaded audio file exists
+      try {
+        const audioFile = await objectStorageService.getObjectEntityFile(validatedData.audioObjectPath);
+        const audioValidation = await validateUploadedFile(audioFile.bucket.name, audioFile.name, objectStorageClient);
+        
+        if (audioValidation.fileType === "pdf" || audioValidation.fileType === "docx") {
+          return res.status(400).json({ error: "File must be an audio format" });
+        }
+      } catch (error) {
+        if (error instanceof ObjectNotFoundError) {
+          return res.status(400).json({ error: "Uploaded audio file not found" });
+        }
+        throw error;
+      }
+
+      // Update the song with new audio and reset transpose to 0
+      const song = await storage.replaceAudio(
+        req.params.id,
+        validatedData.audioObjectPath,
+        validatedData.audioFileName,
+        validatedData.audioFileType
+      );
+
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+
+      res.json(song);
+    } catch (error) {
+      console.error("Error replacing audio:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to replace audio" });
+    }
+  });
+
   // Delete a song
   app.delete("/api/songs/:id", async (req, res) => {
     try {

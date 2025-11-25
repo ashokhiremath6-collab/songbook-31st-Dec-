@@ -13,6 +13,7 @@ export interface IStorage {
   updateScrollSpeed(id: string, scrollSpeed: number): Promise<Song | undefined>;
   updateLineSpacing(id: string, lineSpacing: number): Promise<Song | undefined>;
   updateTranspose(id: string, transpose: number): Promise<Song | undefined>;
+  replaceAudio(id: string, audioFileUrl: string, audioFileName: string, audioFileType: string): Promise<Song | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -98,6 +99,21 @@ export class MemStorage implements IStorage {
     this.songs.set(id, updatedSong);
     return updatedSong;
   }
+
+  async replaceAudio(id: string, audioFileUrl: string, audioFileName: string, audioFileType: string): Promise<Song | undefined> {
+    const song = this.songs.get(id);
+    if (!song) return undefined;
+    
+    const updatedSong = { 
+      ...song, 
+      audioFileUrl, 
+      audioFileName, 
+      audioFileType,
+      transpose: 0 
+    };
+    this.songs.set(id, updatedSong);
+    return updatedSong;
+  }
 }
 
 export class DbStorage implements IStorage {
@@ -163,6 +179,20 @@ export class DbStorage implements IStorage {
     const result = await db
       .update(songs)
       .set({ transpose })
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async replaceAudio(id: string, audioFileUrl: string, audioFileName: string, audioFileType: string): Promise<Song | undefined> {
+    const result = await db
+      .update(songs)
+      .set({ 
+        audioFileUrl, 
+        audioFileName, 
+        audioFileType,
+        transpose: 0 
+      })
       .where(eq(songs.id, id))
       .returning();
     return result[0];
