@@ -4,6 +4,7 @@ import { Play, Pause, Volume2, VolumeX, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
 
 interface PitchShiftedAudioProps {
   src: string;
@@ -121,6 +122,7 @@ export default function PitchShiftedAudio({
   onTransposeChange,
   onSaveTransposed,
 }: PitchShiftedAudioProps) {
+  const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -593,6 +595,11 @@ export default function PitchShiftedAudio({
     try {
       stopPlayback();
 
+      toast({
+        title: "Processing audio...",
+        description: `Transposing ${transpose > 0 ? "+" : ""}${transpose} semitones`,
+      });
+
       const processedBuffer = await processAudioWithPitchShift(
         originalBufferRef.current,
         transpose
@@ -600,10 +607,16 @@ export default function PitchShiftedAudio({
 
       const wavBlob = audioBufferToWav(processedBuffer);
 
-      const { uploadURL, objectPath } = await fetch("/api/objects/upload", {
+      const uploadRes = await fetch("/api/objects/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-      }).then((res) => res.json());
+      });
+      
+      if (!uploadRes.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+      
+      const { uploadURL, objectPath } = await uploadRes.json();
 
       const uploadResponse = await fetch(uploadURL, {
         method: "PUT",
@@ -626,17 +639,29 @@ export default function PitchShiftedAudio({
       });
 
       if (!updateResponse.ok) {
-        throw new Error("Failed to update song with transposed audio");
+        const errorData = await updateResponse.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to update song with transposed audio");
       }
+
+      toast({
+        title: "Audio saved!",
+        description: "Transposed audio has been permanently saved.",
+      });
 
       onSaveTransposed?.();
     } catch (err) {
       console.error("Error saving transposed audio:", err);
-      setError("Failed to save transposed audio");
+      const errorMessage = err instanceof Error ? err.message : "Failed to save transposed audio";
+      setError(errorMessage);
+      toast({
+        title: "Save failed",
+        description: errorMessage,
+        variant: "destructive",
+      });
     } finally {
       setIsSaving(false);
     }
-  }, [originalBufferRef, transpose, isSaving, songId, stopPlayback, processAudioWithPitchShift, onSaveTransposed]);
+  }, [originalBufferRef, transpose, isSaving, songId, stopPlayback, processAudioWithPitchShift, onSaveTransposed, toast]);
 
   useEffect(() => {
     if (isPlaying && originalBufferRef.current && !isProcessing) {
