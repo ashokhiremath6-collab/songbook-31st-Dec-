@@ -233,7 +233,11 @@ export default function PitchShiftedAudio({
 
       const st = new SoundTouch(sampleRate);
       const pitchRatio = Math.pow(2, semitones / 12);
+      
+      // Set all parameters explicitly for accurate pitch shifting
       st.pitch = pitchRatio;
+      st.tempo = 1.0;  // Keep tempo unchanged
+      st.rate = 1.0;   // Keep playback rate unchanged
 
       const inputChunkSize = 8192;
       const totalSamples = interleaved.length;
