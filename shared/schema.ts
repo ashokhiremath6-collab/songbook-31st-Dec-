@@ -16,6 +16,7 @@ export const songs = pgTable("songs", {
   scrollSpeed: integer("scroll_speed").notNull().default(50), // pixels per second for auto-scroll
   lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (default 1.3)
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)
+  textContent: text("text_content").default(sql`null`), // editable text content for DOCX files
 });
 
 export const insertSongSchema = createInsertSchema(songs).omit({
