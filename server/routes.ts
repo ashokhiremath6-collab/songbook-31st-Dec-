@@ -272,7 +272,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/songs/:id/text-content", async (req, res) => {
     try {
       const textContentSchema = z.object({
-        textContent: z.string(),
+        textContent: z.preprocess(
+          (val) => typeof val === "string" ? val.trim() : val,
+          z.string()
+            .min(1, "Text content cannot be empty")
+            .max(500000, "Text content exceeds maximum length of 500KB")
+        ),
       });
       const validatedData = textContentSchema.parse(req.body);
 

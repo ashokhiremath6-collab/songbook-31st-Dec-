@@ -194,8 +194,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       const response = await apiRequest("POST", `/api/songs/${song.id}/text-content`, { textContent });
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (savedSong) => {
+      // Invalidate both the list and the specific song query
       queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
+      // Update local state to show the saved text immediately
+      setDocText(savedSong.textContent || "");
       setIsEditing(false);
       setIsSaving(false);
     },
