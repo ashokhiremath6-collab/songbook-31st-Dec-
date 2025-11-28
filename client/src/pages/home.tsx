@@ -51,6 +51,10 @@ export default function Home() {
       title: string;
       audioFile?: File;
     }) => {
+      // Force fresh read of file content to bypass browser caching
+      const fileContent = await file.arrayBuffer();
+      const freshFile = new Blob([fileContent], { type: file.type });
+      
       // Get upload URL and permanent object path for sheet music
       const uploadResponse = await apiRequest("POST", "/api/objects/upload");
       const { uploadURL, objectPath } = await uploadResponse.json();
@@ -58,7 +62,7 @@ export default function Home() {
       // Upload sheet music file directly to object storage using signed URL
       const fileUploadResponse = await fetch(uploadURL, {
         method: "PUT",
-        body: file,
+        body: freshFile,
         headers: {
           "Content-Type": file.type,
         },
