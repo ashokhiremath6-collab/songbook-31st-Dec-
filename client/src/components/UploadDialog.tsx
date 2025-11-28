@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Upload, FileText, X, Music } from "lucide-react";
 import {
   Dialog,
@@ -28,6 +28,23 @@ export default function UploadDialog({
   const [selectedAudioFile, setSelectedAudioFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+
+  // Reset file inputs when dialog opens to prevent browser caching
+  useEffect(() => {
+    if (open) {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      if (audioInputRef.current) {
+        audioInputRef.current.value = "";
+      }
+      setSelectedFile(null);
+      setSelectedAudioFile(null);
+      setTitle("");
+    }
+  }, [open]);
 
   const validateFile = (file: File): boolean => {
     const validTypes = [
@@ -184,7 +201,12 @@ export default function UploadDialog({
                   type="button"
                   size="icon"
                   variant="ghost"
-                  onClick={() => setSelectedFile(null)}
+                  onClick={() => {
+                    setSelectedFile(null);
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = "";
+                    }
+                  }}
                   data-testid="button-clear-file"
                 >
                   <X className="h-4 w-4" />
@@ -199,7 +221,8 @@ export default function UploadDialog({
                 <p className="text-xs text-muted-foreground mb-4">
                   or click to browse
                 </p>
-                <Input
+                <input
+                  ref={fileInputRef}
                   type="file"
                   accept=".pdf,.docx"
                   onChange={handleFileSelect}
@@ -250,7 +273,12 @@ export default function UploadDialog({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    onClick={() => setSelectedAudioFile(null)}
+                    onClick={() => {
+                      setSelectedAudioFile(null);
+                      if (audioInputRef.current) {
+                        audioInputRef.current.value = "";
+                      }
+                    }}
                     data-testid="button-clear-audio"
                   >
                     <X className="h-4 w-4" />
@@ -258,7 +286,8 @@ export default function UploadDialog({
                 </div>
               ) : (
                 <>
-                  <Input
+                  <input
+                    ref={audioInputRef}
                     type="file"
                     accept=".mp3,.wav,.m4a,.ogg,audio/*"
                     onChange={handleAudioFileSelect}
