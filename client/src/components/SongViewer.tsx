@@ -356,6 +356,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       await apiRequest("POST", `/api/songs/${song.id}/scroll-speed`, {
         scrollSpeed: speed,
       });
+      // Invalidate the songs cache so the scroll speed is remembered
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
     } catch (error) {
       console.error("Failed to save scroll speed:", error);
     }
@@ -374,6 +376,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       await apiRequest("POST", `/api/songs/${song.id}/line-spacing`, {
         lineSpacing: spacing,
       });
+      // Invalidate the songs cache so the line spacing is remembered
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
     } catch (error) {
       console.error("Failed to save line spacing:", error);
     }
