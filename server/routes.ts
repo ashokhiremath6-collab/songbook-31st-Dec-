@@ -268,6 +268,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update text content for a song
+  app.post("/api/songs/:id/text-content", async (req, res) => {
+    try {
+      const textContentSchema = z.object({
+        textContent: z.string(),
+      });
+      const validatedData = textContentSchema.parse(req.body);
+
+      const song = await storage.updateTextContent(req.params.id, validatedData.textContent);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating text content:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update text content" });
+    }
+  });
+
   // Delete a song
   app.delete("/api/songs/:id", async (req, res) => {
     try {
