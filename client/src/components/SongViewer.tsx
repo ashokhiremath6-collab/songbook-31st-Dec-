@@ -182,6 +182,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [justSavedText, setJustSavedText] = useState<string | null>(null); // Track just-saved content
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
@@ -195,13 +196,15 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       return response.json();
     },
     onSuccess: (savedSong) => {
-      // Invalidate both the list and the specific song query
-      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
-      // Update local state to show the saved text immediately
-      setDocText(savedSong.textContent || "");
+      // Store the just-saved text to display immediately (before refetch completes)
+      const newText = savedSong.textContent || "";
+      setJustSavedText(newText);
+      setDocText(newText);
       setIsEditing(false);
       setIsSaving(false);
+      // Invalidate queries after updating local state
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
     },
     onError: (error) => {
       console.error("Failed to save text content:", error);
@@ -209,8 +212,20 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     }
   });
 
-  // Get the display text - prefer saved textContent, then parsed docx
-  const displayText = song.textContent || docText;
+  // Get the display text - justSavedText takes priority, then song.textContent, then parsed docx
+  const displayText = justSavedText ?? song.textContent ?? docText;
+
+  // Clear justSavedText when song.textContent catches up (refetch completed)
+  useEffect(() => {
+    if (justSavedText !== null && song.textContent === justSavedText) {
+      setJustSavedText(null);
+    }
+  }, [song.textContent, justSavedText]);
+
+  // Clear justSavedText when switching to a different song
+  useEffect(() => {
+    setJustSavedText(null);
+  }, [song.id]);
 
   useEffect(() => {
     // If we have saved text content in the database, skip fetching the DOCX file
