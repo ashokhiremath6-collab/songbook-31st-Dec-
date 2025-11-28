@@ -25,13 +25,14 @@ import "react-pdf/dist/Page/TextLayer.css";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
+// Comprehensive chord pattern that handles complex jazz chords
+// Matches: A, Am, A7, Am7, Amaj7, Am7b5, Bm7flat5, C7M, Dm9, G#dim7, Bb/F, Cmaj7#11, etc.
+const CHORD_REGEX = /^[A-G](#|b|♯|♭)?(m|M|maj|min|aug|dim|sus|add)?(2|4|5|6|7|9|11|13)?(M|maj|min|dim|aug)?(b5|#5|♭5|♯5|flat5|sharp5)?(b9|#9|♭9|♯9|#11|♯11|b13|♭13)?(\/(#|b)?[A-G](#|b)?)?$/i;
+
 // Helper function to detect if a line is likely a chord line
 function isChordLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
-  
-  // Common chord patterns
-  const chordPattern = /^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?$/;
   
   // Split by spaces and check what percentage are chords or empty
   const parts = line.split(/\s+/).filter(p => p.length > 0);
@@ -39,7 +40,7 @@ function isChordLine(line: string): boolean {
   
   let chordCount = 0;
   for (const part of parts) {
-    if (chordPattern.test(part)) {
+    if (CHORD_REGEX.test(part)) {
       chordCount++;
     }
   }
@@ -89,12 +90,11 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
       if (lyricLine) {
         // Extract chord positions by character index
         const chordMap = new Map<number, string>();
-        const chordPattern = /^[A-G](#|b)?(m|maj|min|aug|dim|sus)?\d?(\/?[A-G](#|b)?)?$/;
         let currentPos = 0;
         const parts = line.split(/(\s+)/); // Split but keep whitespace
         
         for (const part of parts) {
-          if (part.trim() && chordPattern.test(part.trim())) {
+          if (part.trim() && CHORD_REGEX.test(part.trim())) {
             chordMap.set(currentPos, part.trim());
           }
           currentPos += part.length;
