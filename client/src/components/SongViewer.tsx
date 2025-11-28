@@ -192,8 +192,6 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   // Mutation for saving text content
   const saveTextContentMutation = useMutation({
     mutationFn: async (textContent: string) => {
-      console.log("[Save] Sending textContent length:", textContent.length);
-      console.log("[Save] First 150 chars:", textContent.substring(0, 150));
       const response = await apiRequest("POST", `/api/songs/${song.id}/text-content`, { textContent });
       return response.json();
     },
