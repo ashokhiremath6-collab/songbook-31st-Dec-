@@ -189,7 +189,9 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       setDocError("");
       setDocText("");
 
-      fetch(song.fileUrl)
+      // Add cache-busting parameter to ensure fresh file is loaded
+      const cacheBustUrl = `${song.fileUrl}${song.fileUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+      fetch(cacheBustUrl)
         .then((response) => {
           if (!response.ok) {
             throw new Error("Failed to fetch document");
@@ -851,7 +853,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 flex items-start justify-center p-6">
         <div className="bg-white shadow-lg">
           <Document
-            file={song.fileUrl}
+            file={`${song.fileUrl}${song.fileUrl.includes('?') ? '&' : '?'}t=${song.id}`}
             onLoadSuccess={onDocumentLoadSuccess}
             loading={
               <div className="w-[600px] h-[800px] flex items-center justify-center">
