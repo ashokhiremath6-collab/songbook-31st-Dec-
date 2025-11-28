@@ -13,6 +13,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/songs", async (_req, res) => {
     try {
       const songs = await storage.getSongs();
+      // Prevent browser caching to ensure fresh data after updates
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
       res.json(songs);
     } catch (error) {
       console.error("Error fetching songs:", error);
@@ -27,6 +31,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!song) {
         return res.status(404).json({ error: "Song not found" });
       }
+      // Prevent browser caching to ensure fresh data after updates
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
       res.json(song);
     } catch (error) {
       console.error("Error fetching song:", error);
