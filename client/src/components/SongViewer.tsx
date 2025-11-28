@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { useMutation } from "@tanstack/react-query";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -177,11 +179,34 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
   const [lineSpacing, setLineSpacing] = useState<number>(song.lineSpacing || 13);
   const [transpose, setTranspose] = useState<number>(song.transpose || 0);
+  const [isEditing, setIsEditing] = useState<boolean>(false);
+  const [editedText, setEditedText] = useState<string>("");
+  const [isSaving, setIsSaving] = useState<boolean>(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
   const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
   const accumulatedScrollRef = useRef<number>(0);
+
+  // Mutation for saving text content
+  const saveTextContentMutation = useMutation({
+    mutationFn: async (textContent: string) => {
+      const response = await apiRequest("POST", `/api/songs/${song.id}/text-content`, { textContent });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      setIsEditing(false);
+      setIsSaving(false);
+    },
+    onError: (error) => {
+      console.error("Failed to save text content:", error);
+      setIsSaving(false);
+    }
+  });
+
+  // Get the display text - prefer saved textContent, then parsed docx
+  const displayText = song.textContent || docText;
 
   useEffect(() => {
     if (song.fileType === "docx") {
@@ -539,6 +564,19 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             <Button
               size="icon"
               variant="outline"
+              onClick={() => {
+                setEditedText(displayText);
+                setIsEditing(true);
+              }}
+              data-testid="button-edit-text"
+              title="Edit text content"
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+
+            <Button
+              size="icon"
+              variant="outline"
               onClick={handleStarClick}
               data-testid="button-toggle-favorite"
               className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
@@ -579,11 +617,48 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         </div>
 
         <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 p-6">
-          {isLoadingDoc ? (
+          {isEditing ? (
+            <div className="flex flex-col h-full gap-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Edit the song text directly. Changes will be saved and bypass any file caching issues.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setIsEditing(false)}
+                    disabled={isSaving}
+                    data-testid="button-cancel-edit"
+                  >
+                    <X className="h-4 w-4 mr-2" />
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setIsSaving(true);
+                      saveTextContentMutation.mutate(editedText);
+                    }}
+                    disabled={isSaving}
+                    data-testid="button-save-text"
+                  >
+                    <Save className="h-4 w-4 mr-2" />
+                    {isSaving ? "Saving..." : "Save"}
+                  </Button>
+                </div>
+              </div>
+              <Textarea
+                value={editedText}
+                onChange={(e) => setEditedText(e.target.value)}
+                className="flex-1 font-mono text-sm resize-none min-h-[300px]"
+                placeholder="Paste or type your song lyrics and chords here..."
+                data-testid="textarea-edit-content"
+              />
+            </div>
+          ) : isLoadingDoc && !song.textContent ? (
             <div className="flex items-center justify-center h-full">
               <p className="text-muted-foreground">Loading Word document...</p>
             </div>
-          ) : docError ? (
+          ) : docError && !song.textContent ? (
             <div className="flex flex-col items-center justify-center h-full gap-4">
               <p className="text-destructive text-center max-w-md">{docError}</p>
               <Button asChild variant="outline">
@@ -593,7 +668,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                 </a>
               </Button>
             </div>
-          ) : !docText ? (
+          ) : !displayText ? (
             <div className="flex flex-col items-center justify-center h-full gap-4">
               <p className="text-muted-foreground text-center max-w-md">
                 The document appears to be empty or could not be converted.
@@ -614,7 +689,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                 style={{ fontSize: `${textSize}px`, lineHeight: `${lineSpacing / 10}` }}
                 data-testid="doc-content"
               >
-                {parseDocumentLines(docText).map((line, lineIndex) => {
+                {parseDocumentLines(displayText).map((line, lineIndex) => {
                   if (line.type === 'lyric' && line.atoms && line.atoms.length > 0) {
                     // Calculate space needed for chords above (chord font size + line height + minimal margin)
                     const chordHeight = Math.max(12, textSize - 2) * 1.2 + 2;
