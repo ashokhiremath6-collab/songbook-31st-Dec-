@@ -213,6 +213,14 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const displayText = song.textContent || docText;
 
   useEffect(() => {
+    // If we have saved text content in the database, skip fetching the DOCX file
+    // This avoids the CDN caching issues and ensures we use the edited version
+    if (song.textContent) {
+      setIsLoadingDoc(false);
+      setDocError("");
+      return;
+    }
+
     if (song.fileType === "docx") {
       setIsLoadingDoc(true);
       setDocError("");
@@ -249,7 +257,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           setIsLoadingDoc(false);
         });
     }
-  }, [song.fileUrl, song.fileType]);
+  }, [song.fileUrl, song.fileType, song.textContent]);
 
   function onDocumentLoadSuccess({ numPages }: { numPages: number }): void {
     setNumPages(numPages);
