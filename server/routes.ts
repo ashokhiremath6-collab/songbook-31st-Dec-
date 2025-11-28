@@ -279,6 +279,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Update text content for a song
   app.post("/api/songs/:id/text-content", async (req, res) => {
     try {
+      // Debug: log incoming request
+      console.log("[text-content] Received body type:", typeof req.body);
+      console.log("[text-content] Body keys:", Object.keys(req.body || {}));
+      console.log("[text-content] textContent length:", req.body?.textContent?.length || 0);
+      console.log("[text-content] First 100 chars:", req.body?.textContent?.substring(0, 100));
+      
       const textContentSchema = z.object({
         textContent: z.preprocess(
           (val) => typeof val === "string" ? val.trim() : val,
@@ -288,11 +294,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ),
       });
       const validatedData = textContentSchema.parse(req.body);
+      
+      console.log("[text-content] Validated length:", validatedData.textContent.length);
+      console.log("[text-content] Validated first 100:", validatedData.textContent.substring(0, 100));
 
       const song = await storage.updateTextContent(req.params.id, validatedData.textContent);
       if (!song) {
         return res.status(404).json({ error: "Song not found" });
       }
+      
+      console.log("[text-content] Saved song textContent length:", song.textContent?.length || 0);
       res.json(song);
     } catch (error) {
       console.error("Error updating text content:", error);
