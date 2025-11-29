@@ -99,8 +99,8 @@ self.onmessage = (event: MessageEvent<ProcessMessage>) => {
     }
 
     // Apply gain compensation - SoundTouch tends to reduce volume during pitch shifting
-    // Boost by ~40% to restore original perceived volume (with soft limiting to prevent clipping)
-    const gainBoost = 1.4;
+    // Boost by ~80% to restore original perceived volume (with soft limiting to prevent clipping)
+    const gainBoost = 1.8;
     for (let i = 0; i < finalBuffer.length; i++) {
       let sample = finalBuffer[i] * gainBoost;
       // Soft limiter to prevent harsh clipping
