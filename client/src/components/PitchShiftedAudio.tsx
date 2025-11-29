@@ -683,7 +683,9 @@ export default function PitchShiftedAudio({
           gainNodeRef.current = ctx.createGain();
           gainNodeRef.current.connect(ctx.destination);
         }
-        gainNodeRef.current.gain.value = isMuted ? 0 : volume;
+        // Apply 1.8x gain boost to restore volume (was reduced at some point)
+        const gainBoost = 1.8;
+        gainNodeRef.current.gain.value = isMuted ? 0 : volume * gainBoost;
 
         source.connect(gainNodeRef.current);
 
