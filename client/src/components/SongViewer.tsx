@@ -183,11 +183,67 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [editedText, setEditedText] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [justSavedText, setJustSavedText] = useState<string | null>(null); // Track just-saved content
+  const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
   const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
   const accumulatedScrollRef = useRef<number>(0);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+
+  // Wake Lock API - prevents screen from dimming during song viewing
+  const requestWakeLock = useCallback(async () => {
+    if (!('wakeLock' in navigator)) {
+      console.log('[WakeLock] API not supported');
+      return false;
+    }
+    
+    try {
+      wakeLockRef.current = await navigator.wakeLock.request('screen');
+      setWakeLockActive(true);
+      console.log('[WakeLock] Screen wake lock acquired');
+      
+      wakeLockRef.current.addEventListener('release', () => {
+        console.log('[WakeLock] Screen wake lock released');
+        setWakeLockActive(false);
+        wakeLockRef.current = null;
+      });
+      
+      return true;
+    } catch (err) {
+      console.log('[WakeLock] Failed to acquire:', err);
+      return false;
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    if (wakeLockRef.current) {
+      wakeLockRef.current.release();
+      wakeLockRef.current = null;
+      setWakeLockActive(false);
+    }
+  }, []);
+
+  // Re-acquire wake lock when page becomes visible again
+  useEffect(() => {
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === 'visible' && wakeLockActive) {
+        await requestWakeLock();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [wakeLockActive, requestWakeLock]);
+
+  // Clean up wake lock when component unmounts
+  useEffect(() => {
+    return () => {
+      releaseWakeLock();
+    };
+  }, [releaseWakeLock]);
 
   // Mutation for saving text content
   const saveTextContentMutation = useMutation({
@@ -320,7 +376,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   };
 
   // Start/stop auto-scroll
-  const toggleAutoScroll = () => {
+  const toggleAutoScroll = async () => {
     if (isAutoScrolling) {
       // Stop scrolling
       if (autoScrollRef.current) {
@@ -330,7 +386,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       setIsAutoScrolling(false);
       accumulatedScrollRef.current = 0; // Reset accumulator
     } else {
-      // Start scrolling
+      // Start scrolling - also request wake lock to prevent screen dimming
+      await requestWakeLock();
       lastScrollTimeRef.current = performance.now();
       accumulatedScrollRef.current = 0; // Reset accumulator
       setIsAutoScrolling(true);
@@ -402,14 +459,16 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     }
   };
 
-  // Handle audio play - start auto-scroll
-  const handleAudioPlay = useCallback(() => {
+  // Handle audio play - start auto-scroll and request wake lock
+  const handleAudioPlay = useCallback(async () => {
+    // Request wake lock to prevent screen from dimming during playback
+    await requestWakeLock();
     if (!isAutoScrolling) {
       lastScrollTimeRef.current = performance.now();
       accumulatedScrollRef.current = 0;
       setIsAutoScrolling(true);
     }
-  }, [isAutoScrolling]);
+  }, [isAutoScrolling, requestWakeLock]);
 
   // Handle audio pause - stop auto-scroll
   const handleAudioPause = useCallback(() => {
