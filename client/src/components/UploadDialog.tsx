@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 interface UploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpload: (file: File, title: string, audioFile?: File) => void;
+  onUpload: (file: File, title: string, audioFile?: File, audioFile2?: File) => void;
 }
 
 export default function UploadDialog({
@@ -26,10 +26,12 @@ export default function UploadDialog({
   const { toast } = useToast();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedAudioFile, setSelectedAudioFile] = useState<File | null>(null);
+  const [selectedAudioFile2, setSelectedAudioFile2] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef2 = useRef<HTMLInputElement>(null);
 
   // Reset file inputs when dialog opens to prevent browser caching
   useEffect(() => {
@@ -40,8 +42,12 @@ export default function UploadDialog({
       if (audioInputRef.current) {
         audioInputRef.current.value = "";
       }
+      if (audioInputRef2.current) {
+        audioInputRef2.current.value = "";
+      }
       setSelectedFile(null);
       setSelectedAudioFile(null);
+      setSelectedAudioFile2(null);
       setTitle("");
     }
   }, [open]);
@@ -154,12 +160,22 @@ export default function UploadDialog({
     }
   };
 
+  const handleAudioFile2Select = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      if (validateAudioFile(file)) {
+        setSelectedAudioFile2(file);
+      }
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedFile && title) {
-      onUpload(selectedFile, title, selectedAudioFile || undefined);
+      onUpload(selectedFile, title, selectedAudioFile || undefined, selectedAudioFile2 || undefined);
       setSelectedFile(null);
       setSelectedAudioFile(null);
+      setSelectedAudioFile2(null);
       setTitle("");
       onOpenChange(false);
     }
@@ -258,7 +274,7 @@ export default function UploadDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="audio-upload">Backing Track (optional)</Label>
+            <Label htmlFor="audio-upload">Backing Track 1 (optional)</Label>
             <div className="flex items-center gap-2">
               {selectedAudioFile ? (
                 <div className="flex-1 flex items-center gap-2 px-3 py-2 border rounded-md bg-muted/50">
@@ -311,8 +327,64 @@ export default function UploadDialog({
                 </>
               )}
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="audio-upload-2">Backing Track 2 (optional)</Label>
+            <div className="flex items-center gap-2">
+              {selectedAudioFile2 ? (
+                <div className="flex-1 flex items-center gap-2 px-3 py-2 border rounded-md bg-muted/50">
+                  <Music className="h-4 w-4 text-primary" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{selectedAudioFile2.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(selectedAudioFile2.size / 1024 / 1024).toFixed(2)} MB
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => {
+                      setSelectedAudioFile2(null);
+                      if (audioInputRef2.current) {
+                        audioInputRef2.current.value = "";
+                      }
+                    }}
+                    data-testid="button-clear-audio-2"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    ref={audioInputRef2}
+                    type="file"
+                    accept=".mp3,.wav,.m4a,.ogg,audio/*"
+                    onChange={handleAudioFile2Select}
+                    className="hidden"
+                    id="audio-upload-2"
+                    data-testid="input-audio-2"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      document.getElementById("audio-upload-2")?.click()
+                    }
+                    className="w-full"
+                    data-testid="button-browse-audio-2"
+                  >
+                    <Music className="h-4 w-4 mr-2" />
+                    Choose Audio File
+                  </Button>
+                </>
+              )}
+            </div>
             <p className="text-xs text-muted-foreground">
-              Upload an MP3, WAV, M4A, or OGG file (max 50MB)
+              Upload MP3, WAV, M4A, or OGG files (max 50MB each)
             </p>
           </div>
 

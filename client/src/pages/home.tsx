@@ -46,10 +46,12 @@ export default function Home() {
       file,
       title,
       audioFile,
+      audioFile2,
     }: {
       file: File;
       title: string;
       audioFile?: File;
+      audioFile2?: File;
     }) => {
       // Force fresh read of file content to bypass browser caching
       const fileContent = await file.arrayBuffer();
@@ -99,6 +101,33 @@ export default function Home() {
         audioFileType = extension || "mp3";
       }
 
+      // Upload second audio file if provided
+      let audioObjectPath2: string | undefined;
+      let audioFileName2: string | undefined;
+      let audioFileType2: string | undefined;
+
+      if (audioFile2) {
+        const audio2UploadResponse = await apiRequest("POST", "/api/objects/upload");
+        const { uploadURL: audio2UploadURL, objectPath: audio2Path } = await audio2UploadResponse.json();
+
+        const audio2FileUploadResponse = await fetch(audio2UploadURL, {
+          method: "PUT",
+          body: audioFile2,
+          headers: {
+            "Content-Type": audioFile2.type,
+          },
+        });
+
+        if (!audio2FileUploadResponse.ok) {
+          throw new Error("Failed to upload second audio file to storage");
+        }
+
+        audioObjectPath2 = audio2Path;
+        audioFileName2 = audioFile2.name;
+        const extension2 = audioFile2.name.split('.').pop()?.toLowerCase();
+        audioFileType2 = extension2 || "mp3";
+      }
+
       // Create song record using the permanent object paths
       const fileType = file.type === "application/pdf" ? "pdf" : "docx";
       const createResponse = await apiRequest("POST", "/api/songs", {
@@ -109,6 +138,9 @@ export default function Home() {
         audioObjectPath,
         audioFileName,
         audioFileType,
+        audioObjectPath2,
+        audioFileName2,
+        audioFileType2,
       });
       
       if (!createResponse.ok) {
@@ -176,8 +208,8 @@ export default function Home() {
     toggleFavoriteMutation.mutate(songId);
   };
 
-  const handleUpload = (file: File, title: string, audioFile?: File) => {
-    uploadMutation.mutate({ file, title, audioFile });
+  const handleUpload = (file: File, title: string, audioFile?: File, audioFile2?: File) => {
+    uploadMutation.mutate({ file, title, audioFile, audioFile2 });
     setUploadDialogOpen(false);
   };
 
