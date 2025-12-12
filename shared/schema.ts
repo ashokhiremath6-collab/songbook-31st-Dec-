@@ -13,9 +13,6 @@ export const songs = pgTable("songs", {
   audioFileName: text("audio_file_name").default(sql`null`),
   audioFileUrl: text("audio_file_url").default(sql`null`),
   audioFileType: text("audio_file_type").default(sql`null`), // "mp3", "wav", "m4a", etc.
-  audioFileName2: text("audio_file_name_2").default(sql`null`),
-  audioFileUrl2: text("audio_file_url_2").default(sql`null`),
-  audioFileType2: text("audio_file_type_2").default(sql`null`), // "mp3", "wav", "m4a", etc.
   scrollSpeed: integer("scroll_speed").notNull().default(50), // pixels per second for auto-scroll
   lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (default 1.3)
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)

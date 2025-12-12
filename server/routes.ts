@@ -53,9 +53,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         audioObjectPath: z.string().startsWith("/objects/").optional(),
         audioFileName: z.string().optional(),
         audioFileType: z.string().optional(),
-        audioObjectPath2: z.string().startsWith("/objects/").optional(),
-        audioFileName2: z.string().optional(),
-        audioFileType2: z.string().optional(),
       });
 
       const validatedData = createSongSchema.parse(req.body);
@@ -113,34 +110,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throw error;
         }
       }
-
-      // Validate second audio file if provided
-      let audioFileUrl2: string | null = null;
-      let audioFileName2: string | null = null;
-      let audioFileType2: string | null = null;
-
-      if (validatedData.audioObjectPath2) {
-        try {
-          const audioFile2 = await objectStorageService.getObjectEntityFile(validatedData.audioObjectPath2);
-          const audioValidation2 = await validateUploadedFile(audioFile2.bucket.name, audioFile2.name, objectStorageClient);
-          
-          if (audioValidation2.fileType === "pdf" || audioValidation2.fileType === "docx") {
-            throw new FileValidationError("Second audio file must be an audio format (MP3, WAV, M4A, OGG)");
-          }
-
-          audioFileUrl2 = validatedData.audioObjectPath2;
-          audioFileName2 = validatedData.audioFileName2 || null;
-          audioFileType2 = audioValidation2.fileType;
-        } catch (error) {
-          if (error instanceof ObjectNotFoundError) {
-            return res.status(400).json({ error: "Uploaded second audio file not found" });
-          }
-          if (error instanceof FileValidationError) {
-            return res.status(400).json({ error: error.message });
-          }
-          throw error;
-        }
-      }
       
       const song = await storage.createSong({
         title: validatedData.title,
@@ -151,9 +120,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         audioFileName,
         audioFileUrl,
         audioFileType,
-        audioFileName2,
-        audioFileUrl2,
-        audioFileType2,
       });
       
       res.status(201).json(song);

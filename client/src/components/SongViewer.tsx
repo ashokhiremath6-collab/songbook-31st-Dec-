@@ -179,13 +179,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
   const [lineSpacing, setLineSpacing] = useState<number>(song.lineSpacing || 13);
   const [transpose, setTranspose] = useState<number>(song.transpose || 0);
-  const [selectedTrack, setSelectedTrack] = useState<1 | 2>(1); // Track 1 or Track 2
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>("");
-  
-  // Compute current audio URL based on selected track
-  const currentAudioUrl = selectedTrack === 2 && song.audioFileUrl2 ? song.audioFileUrl2 : song.audioFileUrl;
-  const hasTwoTracks = !!(song.audioFileUrl && song.audioFileUrl2);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [justSavedText, setJustSavedText] = useState<string | null>(null); // Track just-saved content
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
@@ -528,19 +523,15 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     return (
       <div className="flex flex-col h-full">
         {/* Audio player with pitch shifting - shown at top if backing track exists */}
-        {currentAudioUrl && (
+        {song.audioFileUrl && (
           <PitchShiftedAudio
-            key={`${song.id}-track-${selectedTrack}`}
-            src={currentAudioUrl}
+            src={song.audioFileUrl}
             transpose={transpose}
             onPlay={handleAudioPlay}
             onPause={handleAudioPause}
             onTransposeChange={handleTransposeChange}
             songId={song.id}
             songTitle={song.title}
-            hasTwoTracks={hasTwoTracks}
-            selectedTrack={selectedTrack}
-            onTrackChange={setSelectedTrack}
           />
         )}
 
@@ -856,19 +847,15 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   return (
     <div className="flex flex-col h-full">
       {/* Audio player with pitch shifting - shown at top if backing track exists */}
-      {currentAudioUrl && (
+      {song.audioFileUrl && (
         <PitchShiftedAudio
-          key={`${song.id}-track-${selectedTrack}`}
-          src={currentAudioUrl}
+          src={song.audioFileUrl}
           transpose={transpose}
           onPlay={handleAudioPlay}
           onPause={handleAudioPause}
           onTransposeChange={handleTransposeChange}
           songId={song.id}
           songTitle={song.title}
-          hasTwoTracks={hasTwoTracks}
-          selectedTrack={selectedTrack}
-          onTrackChange={setSelectedTrack}
         />
       )}
 
