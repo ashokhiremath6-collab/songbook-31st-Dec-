@@ -15,6 +15,9 @@ interface PitchShiftedAudioProps {
   onPlay?: () => void;
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
+  hasTwoTracks?: boolean;
+  selectedTrack?: 1 | 2;
+  onTrackChange?: (track: 1 | 2) => void;
 }
 
 function audioBufferToMp3(buffer: AudioBuffer): Blob {
@@ -109,6 +112,9 @@ export default function PitchShiftedAudio({
   onPlay,
   onPause,
   onTransposeChange,
+  hasTwoTracks,
+  selectedTrack = 1,
+  onTrackChange,
 }: PitchShiftedAudioProps) {
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
@@ -1008,6 +1014,32 @@ export default function PitchShiftedAudio({
             <Volume2 className="h-4 w-4" />
           )}
         </Button>
+
+        {hasTwoTracks && onTrackChange && (
+          <>
+            <div className="h-6 w-px bg-border" />
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <Button
+                size="sm"
+                variant={selectedTrack === 1 ? "default" : "outline"}
+                onClick={() => onTrackChange(1)}
+                data-testid="button-track-1"
+                className="h-8 px-3"
+              >
+                Track 1
+              </Button>
+              <Button
+                size="sm"
+                variant={selectedTrack === 2 ? "default" : "outline"}
+                onClick={() => onTrackChange(2)}
+                data-testid="button-track-2"
+                className="h-8 px-3"
+              >
+                Track 2
+              </Button>
+            </div>
+          </>
+        )}
 
         <div className="h-6 w-px bg-border" />
 
