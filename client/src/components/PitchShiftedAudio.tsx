@@ -683,8 +683,8 @@ export default function PitchShiftedAudio({
           gainNodeRef.current = ctx.createGain();
           gainNodeRef.current.connect(ctx.destination);
         }
-        // Apply moderate gain boost (1.5x) to avoid distortion on louder tracks
-        const gainBoost = 1.5;
+        // No gain boost - use original volume to avoid distortion
+        const gainBoost = 1.0;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
