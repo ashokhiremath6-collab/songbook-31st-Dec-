@@ -92,19 +92,26 @@ function parseDocumentLines(text: string): Array<{ type: 'lyric' | 'text', conte
         // Extract chord positions by character index
         const chordMap = new Map<number, string>();
         let currentPos = 0;
+        let maxChordEndPos = 0;
         const parts = line.split(/(\s+)/); // Split but keep whitespace
         
         for (const part of parts) {
           if (part.trim() && CHORD_REGEX.test(part.trim())) {
             chordMap.set(currentPos, part.trim());
+            // Track the end position of this chord (position + chord length) to know how far to extend
+            maxChordEndPos = Math.max(maxChordEndPos, currentPos + part.trim().length);
           }
           currentPos += part.length;
         }
         
-        // Convert lyric line to character atoms
+        // Determine the required line length - extend to accommodate chords beyond lyric text
+        // Add padding after the last chord to give it space to display
+        const requiredLength = Math.max(lyricLine.length, maxChordEndPos + 2);
+        
+        // Convert lyric line to character atoms, extending with spaces if needed
         const atoms: CharAtom[] = [];
-        for (let charIdx = 0; charIdx < lyricLine.length; charIdx++) {
-          const char = lyricLine[charIdx];
+        for (let charIdx = 0; charIdx < requiredLength; charIdx++) {
+          const char = charIdx < lyricLine.length ? lyricLine[charIdx] : ' ';
           atoms.push({
             char,
             chord: chordMap.get(charIdx),
