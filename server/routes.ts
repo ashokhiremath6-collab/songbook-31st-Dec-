@@ -135,16 +135,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update a song
+  // Update a song (title)
   app.patch("/api/songs/:id", async (req, res) => {
     try {
-      const song = await storage.updateSong(req.params.id, req.body);
+      const updateSchema = z.object({
+        title: z.string().min(1).optional(),
+      });
+      const validatedData = updateSchema.parse(req.body);
+      
+      const song = await storage.updateSong(req.params.id, validatedData);
       if (!song) {
         return res.status(404).json({ error: "Song not found" });
       }
       res.json(song);
     } catch (error) {
       console.error("Error updating song:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid request data", details: error.errors });
+      }
       res.status(500).json({ error: "Failed to update song" });
     }
   });
