@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, boolean, integer, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -17,6 +17,7 @@ export const songs = pgTable("songs", {
   lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (default 1.3)
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)
   textContent: text("text_content").default(sql`null`), // editable text content for DOCX files
+  audioGain: real("audio_gain").notNull().default(1.3), // per-song audio gain (0.5-2.0, default 1.3)
 });
 
 export const insertSongSchema = createInsertSchema(songs).omit({

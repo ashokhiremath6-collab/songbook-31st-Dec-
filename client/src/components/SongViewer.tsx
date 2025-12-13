@@ -499,6 +499,24 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     }
   };
 
+  // Handle audio gain change from audio player
+  const handleAudioGainChange = useCallback((newGain: number) => {
+    saveAudioGain(newGain);
+  }, [song.id]);
+
+  // Save audio gain to database
+  const saveAudioGain = async (gain: number) => {
+    try {
+      await apiRequest("POST", `/api/songs/${song.id}/audio-gain`, {
+        audioGain: gain,
+      });
+      // Invalidate the songs cache so the audio gain is remembered
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+    } catch (error) {
+      console.error("Failed to save audio gain:", error);
+    }
+  };
+
   // Handle audio play - start auto-scroll and request wake lock
   const handleAudioPlay = useCallback(async () => {
     // Request wake lock to prevent screen from dimming during playback
@@ -567,9 +585,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           <PitchShiftedAudio
             src={song.audioFileUrl}
             transpose={transpose}
+            audioGain={song.audioGain ?? 1.3}
             onPlay={handleAudioPlay}
             onPause={handleAudioPause}
             onTransposeChange={handleTransposeChange}
+            onAudioGainChange={handleAudioGainChange}
             songId={song.id}
             songTitle={song.title}
           />
@@ -936,9 +956,11 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         <PitchShiftedAudio
           src={song.audioFileUrl}
           transpose={transpose}
+          audioGain={song.audioGain ?? 1.3}
           onPlay={handleAudioPlay}
           onPause={handleAudioPause}
           onTransposeChange={handleTransposeChange}
+          onAudioGainChange={handleAudioGainChange}
           songId={song.id}
           songTitle={song.title}
         />

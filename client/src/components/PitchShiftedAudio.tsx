@@ -12,9 +12,11 @@ interface PitchShiftedAudioProps {
   transpose: number;
   songId: string;
   songTitle?: string;
+  audioGain?: number;
   onPlay?: () => void;
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
+  onAudioGainChange?: (gain: number) => void;
 }
 
 function audioBufferToMp3(buffer: AudioBuffer): Blob {
@@ -106,9 +108,11 @@ export default function PitchShiftedAudio({
   transpose,
   songId,
   songTitle,
+  audioGain,
   onPlay,
   onPause,
   onTransposeChange,
+  onAudioGainChange,
 }: PitchShiftedAudioProps) {
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
@@ -683,8 +687,8 @@ export default function PitchShiftedAudio({
           gainNodeRef.current = ctx.createGain();
           gainNodeRef.current.connect(ctx.destination);
         }
-        // Apply slight gain boost (1.3x) to avoid distortion on louder tracks
-        const gainBoost = 1.3;
+        // Apply per-song gain boost (default 1.3x) to avoid distortion on louder tracks
+        const gainBoost = audioGain ?? 1.3;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
@@ -830,6 +834,17 @@ export default function PitchShiftedAudio({
       onTransposeChange?.(newTranspose);
     },
     [transpose, onTransposeChange]
+  );
+
+  const currentGain = audioGain ?? 1.3;
+  
+  const adjustGain = useCallback(
+    (delta: number) => {
+      const newGain = Math.max(0.5, Math.min(2.0, currentGain + delta));
+      const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
+      onAudioGainChange?.(roundedGain);
+    },
+    [currentGain, onAudioGainChange]
   );
 
   const exportTransposed = useCallback(async () => {
@@ -1039,6 +1054,43 @@ export default function PitchShiftedAudio({
             disabled={transpose >= 12 || isProcessing}
             data-testid="button-transpose-up"
             title="Transpose up"
+            className="h-8 w-8"
+          >
+            <span className="text-sm font-medium">+</span>
+          </Button>
+        </div>
+
+        <div className="h-6 w-px bg-border" />
+
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className="text-xs text-muted-foreground mr-1">Gain:</span>
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustGain(-0.1)}
+            disabled={currentGain <= 0.5}
+            data-testid="button-gain-down"
+            title="Decrease gain"
+            className="h-8 w-8"
+          >
+            <span className="text-sm font-medium">-</span>
+          </Button>
+
+          <Badge
+            variant={currentGain === 1.3 ? "secondary" : "default"}
+            className="px-2 min-w-[2.5rem] justify-center"
+            data-testid="badge-gain"
+          >
+            {currentGain.toFixed(1)}x
+          </Badge>
+
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustGain(0.1)}
+            disabled={currentGain >= 2.0}
+            data-testid="button-gain-up"
+            title="Increase gain"
             className="h-8 w-8"
           >
             <span className="text-sm font-medium">+</span>

@@ -237,6 +237,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update audio gain (per-song volume control)
+  app.post("/api/songs/:id/audio-gain", async (req, res) => {
+    try {
+      const audioGainSchema = z.object({
+        audioGain: z.number().min(0.5).max(2.0),
+      });
+      const { audioGain } = audioGainSchema.parse(req.body);
+      
+      const song = await storage.updateAudioGain(req.params.id, audioGain);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating audio gain:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid audio gain value", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update audio gain" });
+    }
+  });
+
   // Replace audio with transposed version
   app.post("/api/songs/:id/replace-audio", async (req, res) => {
     try {
