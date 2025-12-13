@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useMutation } from "@tanstack/react-query";
 import {
   AlertDialog,
@@ -184,6 +185,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [justSavedText, setJustSavedText] = useState<string | null>(null); // Track just-saved content
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
+  const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
+  const [editedTitle, setEditedTitle] = useState<string>(song.title);
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
@@ -244,6 +247,43 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       releaseWakeLock();
     };
   }, [releaseWakeLock]);
+
+  // Keep editedTitle in sync when song changes
+  useEffect(() => {
+    setEditedTitle(song.title);
+    setIsEditingTitle(false);
+  }, [song.id, song.title]);
+
+  // Mutation for saving title
+  const saveTitleMutation = useMutation({
+    mutationFn: async (title: string) => {
+      const response = await apiRequest("PATCH", `/api/songs/${song.id}`, { title });
+      return response.json();
+    },
+    onSuccess: () => {
+      setIsEditingTitle(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
+    },
+    onError: (error) => {
+      console.error("Failed to save title:", error);
+    }
+  });
+
+  const handleSaveTitle = () => {
+    const trimmed = editedTitle.trim();
+    if (trimmed && trimmed !== song.title) {
+      saveTitleMutation.mutate(trimmed);
+    } else {
+      setIsEditingTitle(false);
+      setEditedTitle(song.title);
+    }
+  };
+
+  const handleCancelTitleEdit = () => {
+    setIsEditingTitle(false);
+    setEditedTitle(song.title);
+  };
 
   // Mutation for saving text content
   const saveTextContentMutation = useMutation({
@@ -549,9 +589,54 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             </Button>
             
             <div>
-              <h2 className="text-lg font-semibold" data-testid="text-song-title">
-                {song.title}
-              </h2>
+              {isEditingTitle ? (
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={editedTitle}
+                    onChange={(e) => setEditedTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSaveTitle();
+                      if (e.key === 'Escape') handleCancelTitleEdit();
+                    }}
+                    className="h-8 text-lg font-semibold"
+                    autoFocus
+                    data-testid="input-edit-title"
+                  />
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={handleSaveTitle}
+                    disabled={saveTitleMutation.isPending}
+                    data-testid="button-save-title"
+                  >
+                    <Save className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={handleCancelTitleEdit}
+                    data-testid="button-cancel-title"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg font-semibold" data-testid="text-song-title">
+                    {song.title}
+                  </h2>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => setIsEditingTitle(true)}
+                    className="h-6 w-6"
+                    data-testid="button-edit-title"
+                    title="Edit title"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
               <p className="text-sm text-muted-foreground">Word Document</p>
             </div>
           </div>
@@ -873,9 +958,54 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           </Button>
           
           <div>
-            <h2 className="text-lg font-semibold" data-testid="text-song-title">
-              {song.title}
-            </h2>
+            {isEditingTitle ? (
+              <div className="flex items-center gap-2">
+                <Input
+                  value={editedTitle}
+                  onChange={(e) => setEditedTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveTitle();
+                    if (e.key === 'Escape') handleCancelTitleEdit();
+                  }}
+                  className="h-8 text-lg font-semibold"
+                  autoFocus
+                  data-testid="input-edit-title"
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={handleSaveTitle}
+                  disabled={saveTitleMutation.isPending}
+                  data-testid="button-save-title"
+                >
+                  <Save className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={handleCancelTitleEdit}
+                  data-testid="button-cancel-title"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-semibold" data-testid="text-song-title">
+                  {song.title}
+                </h2>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setIsEditingTitle(true)}
+                  className="h-6 w-6"
+                  data-testid="button-edit-title"
+                  title="Edit title"
+                >
+                  <Pencil className="h-3 w-3" />
+                </Button>
+              </div>
+            )}
             <p className="text-sm text-muted-foreground">
               Page {pageNumber} of {numPages}
             </p>
