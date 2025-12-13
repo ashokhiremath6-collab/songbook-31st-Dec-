@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Plus, Music, Star, List } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,16 @@ export default function Home() {
   const { data: songs = [], isLoading } = useQuery<Song[]>({
     queryKey: ["/api/songs"],
   });
+
+  // Keep selectedSong in sync with the latest data from the query
+  useEffect(() => {
+    if (selectedSong && songs.length > 0) {
+      const updatedSong = songs.find(s => s.id === selectedSong.id);
+      if (updatedSong && JSON.stringify(updatedSong) !== JSON.stringify(selectedSong)) {
+        setSelectedSong(updatedSong);
+      }
+    }
+  }, [songs, selectedSong]);
 
   const toggleFavoriteMutation = useMutation({
     mutationFn: async (songId: string) => {
