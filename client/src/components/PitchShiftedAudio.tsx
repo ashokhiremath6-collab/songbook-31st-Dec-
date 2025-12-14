@@ -799,7 +799,6 @@ export default function PitchShiftedAudio({
     async (value: number[]) => {
       const newTime = value[0];
       setCurrentTime(newTime);
-      pauseOffsetRef.current = newTime;
 
       // Use ref to check actual playing state (avoids stale closure)
       const wasPlaying = isPlayingRef.current;
@@ -808,7 +807,10 @@ export default function PitchShiftedAudio({
         stopPlayback();
       }
 
-      // Update audio element position
+      // Set pauseOffsetRef AFTER stopPlayback, since stopPlayback overwrites it
+      pauseOffsetRef.current = newTime;
+
+      // Update audio element position directly
       if (html5AudioRef.current) {
         html5AudioRef.current.currentTime = newTime;
       }
