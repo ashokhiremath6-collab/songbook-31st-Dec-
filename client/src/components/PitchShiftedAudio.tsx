@@ -761,6 +761,10 @@ export default function PitchShiftedAudio({
     }
 
     if (sourceNodeRef.current) {
+      // Remove onended handler BEFORE stopping to prevent it from firing
+      if (forSeeking) {
+        sourceNodeRef.current.onended = null;
+      }
       try {
         sourceNodeRef.current.stop();
       } catch {}
@@ -778,8 +782,8 @@ export default function PitchShiftedAudio({
     }
 
     isPlayingRef.current = false;
-    setIsPlaying(false);
     if (!forSeeking) {
+      setIsPlaying(false);
       onPause?.();
     }
   }, [onPause]);
