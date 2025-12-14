@@ -785,23 +785,40 @@ export default function PitchShiftedAudio({
     }
   }, [isPlaying, isLoading, isProcessing, startPlayback, stopPlayback]);
 
-  const handleSeek = useCallback(
+  // Visual update only during drag - no playback changes
+  const handleSeekChange = useCallback(
+    (value: number[]) => {
+      const newTime = value[0];
+      setCurrentTime(newTime);
+    },
+    []
+  );
+
+  // Actual seek happens on commit (when user releases slider)
+  const handleSeekCommit = useCallback(
     async (value: number[]) => {
       const newTime = value[0];
       setCurrentTime(newTime);
       pauseOffsetRef.current = newTime;
 
-      if (isPlaying) {
+      // Use ref to check actual playing state (avoids stale closure)
+      const wasPlaying = isPlayingRef.current;
+
+      if (wasPlaying) {
         stopPlayback();
+      }
+
+      // Update audio element position
+      if (html5AudioRef.current) {
+        html5AudioRef.current.currentTime = newTime;
+      }
+
+      // Restart playback if was playing
+      if (wasPlaying) {
         await startPlayback(newTime);
-      } else {
-        // Update audio element position even when paused (for iOS HTML5 fallback)
-        if (html5AudioRef.current) {
-          html5AudioRef.current.currentTime = newTime;
-        }
       }
     },
-    [isPlaying, startPlayback, stopPlayback]
+    [startPlayback, stopPlayback]
   );
 
   const handleVolumeChange = useCallback(
@@ -1009,7 +1026,8 @@ export default function PitchShiftedAudio({
           value={[currentTime]}
           max={duration || 100}
           step={0.1}
-          onValueChange={handleSeek}
+          onValueChange={handleSeekChange}
+          onValueCommit={handleSeekCommit}
           className="flex-1 min-w-[100px]"
           disabled={isLoading || !duration}
           data-testid="slider-audio-progress"
