@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +18,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Song } from "@shared/schema";
 import mammoth from "mammoth";
 import PitchShiftedAudio from "./PitchShiftedAudio";
@@ -175,6 +176,7 @@ interface SongViewerProps {
 }
 
 export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }: SongViewerProps) {
+  const { toast } = useToast();
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
@@ -200,6 +202,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
   const accumulatedScrollRef = useRef<number>(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingAudio, setIsUploadingAudio] = useState<boolean>(false);
 
   // Wake Lock API - prevents screen from dimming during song viewing
   const requestWakeLock = useCallback(async () => {
@@ -524,6 +528,79 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     }
   };
 
+  // Upload backing track for songs without audio
+  const uploadBackingTrackMutation = useMutation({
+    mutationFn: async (audioFile: File) => {
+      setIsUploadingAudio(true);
+      
+      // Get upload URL
+      const uploadResponse = await apiRequest("POST", "/api/objects/upload");
+      const { uploadURL, objectPath } = await uploadResponse.json();
+
+      // Upload file to object storage
+      const fileUploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: audioFile,
+        headers: { "Content-Type": audioFile.type },
+      });
+
+      if (!fileUploadResponse.ok) {
+        throw new Error("Failed to upload audio file");
+      }
+
+      // Get file extension
+      const extension = audioFile.name.split('.').pop()?.toLowerCase() || "mp3";
+
+      // Update song with new audio
+      const response = await apiRequest("POST", `/api/songs/${song.id}/replace-audio`, {
+        audioObjectPath: objectPath,
+        audioFileName: audioFile.name,
+        audioFileType: extension,
+      });
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      setIsUploadingAudio(false);
+      // Clear file input to allow re-uploading same file
+      if (audioInputRef.current) {
+        audioInputRef.current.value = "";
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
+      toast({
+        title: "Backing track added",
+        description: "Your audio file has been uploaded successfully.",
+      });
+    },
+    onError: (error) => {
+      setIsUploadingAudio(false);
+      console.error("Failed to upload backing track:", error);
+      toast({
+        title: "Upload failed",
+        description: "Failed to upload backing track. Please try again.",
+        variant: "destructive",
+      });
+    }
+  });
+
+  const handleAudioFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const ALLOWED_AUDIO_TYPES = [
+        "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav",
+        "audio/mp4", "audio/x-m4a", "audio/ogg"
+      ];
+      if (ALLOWED_AUDIO_TYPES.includes(file.type)) {
+        uploadBackingTrackMutation.mutate(file);
+      }
+    }
+    // Reset input
+    if (audioInputRef.current) {
+      audioInputRef.current.value = "";
+    }
+  };
+
   // Handle audio play - start auto-scroll and request wake lock
   const handleAudioPlay = useCallback(async () => {
     // Request wake lock to prevent screen from dimming during playback
@@ -588,7 +665,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     return (
       <div className="flex flex-col h-full">
         {/* Audio player with pitch shifting - shown at top if backing track exists */}
-        {song.audioFileUrl && (
+        {song.audioFileUrl ? (
           <PitchShiftedAudio
             src={song.audioFileUrl}
             transpose={transpose}
@@ -600,6 +677,36 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             songId={song.id}
             songTitle={song.title}
           />
+        ) : (
+          <div className="px-4 py-3 border-b border-border bg-muted/30">
+            <input
+              type="file"
+              ref={audioInputRef}
+              onChange={handleAudioFileSelect}
+              accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/ogg,.mp3,.wav,.m4a,.ogg"
+              className="hidden"
+              data-testid="input-backing-track"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => audioInputRef.current?.click()}
+              disabled={isUploadingAudio}
+              data-testid="button-add-backing-track"
+            >
+              {isUploadingAudio ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Uploading...
+                </>
+              ) : (
+                <>
+                  <Music className="h-4 w-4 mr-2" />
+                  Add Backing Track
+                </>
+              )}
+            </Button>
+          </div>
         )}
 
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
@@ -959,7 +1066,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   return (
     <div className="flex flex-col h-full">
       {/* Audio player with pitch shifting - shown at top if backing track exists */}
-      {song.audioFileUrl && (
+      {song.audioFileUrl ? (
         <PitchShiftedAudio
           src={song.audioFileUrl}
           transpose={transpose}
@@ -971,6 +1078,36 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           songId={song.id}
           songTitle={song.title}
         />
+      ) : (
+        <div className="px-4 py-3 border-b border-border bg-muted/30">
+          <input
+            type="file"
+            ref={audioInputRef}
+            onChange={handleAudioFileSelect}
+            accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/ogg,.mp3,.wav,.m4a,.ogg"
+            className="hidden"
+            data-testid="input-backing-track-pdf"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => audioInputRef.current?.click()}
+            disabled={isUploadingAudio}
+            data-testid="button-add-backing-track-pdf"
+          >
+            {isUploadingAudio ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Uploading...
+              </>
+            ) : (
+              <>
+                <Music className="h-4 w-4 mr-2" />
+                Add Backing Track
+              </>
+            )}
+          </Button>
+        </div>
       )}
 
       <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
