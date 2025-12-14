@@ -142,6 +142,7 @@ export default function PitchShiftedAudio({
   const useHtml5Fallback = useRef(false);
   const isTogglingRef = useRef(false); // Prevent rapid button taps
   const isPlayingRef = useRef(false); // Track playing state for animation frames
+  const isSeekingRef = useRef(false); // Prevent progress updates while seeking
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -473,6 +474,12 @@ export default function PitchShiftedAudio({
   }, []);
 
   const updateProgress = useCallback(() => {
+    // Skip updates while user is seeking
+    if (isSeekingRef.current) {
+      animationFrameRef.current = requestAnimationFrame(updateProgress);
+      return;
+    }
+    
     // Use ref instead of state to avoid stale closure issues
     if (audioContextRef.current && isPlayingRef.current) {
       const elapsed =
@@ -617,7 +624,10 @@ export default function PitchShiftedAudio({
         // Start progress tracking with requestAnimationFrame
         const updateHtml5Progress = () => {
           if (html5AudioRef.current && !html5AudioRef.current.paused) {
-            setCurrentTime(html5AudioRef.current.currentTime);
+            // Skip updates while user is seeking
+            if (!isSeekingRef.current) {
+              setCurrentTime(html5AudioRef.current.currentTime);
+            }
             animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
           }
         };
@@ -788,6 +798,7 @@ export default function PitchShiftedAudio({
   // Visual update only during drag - no playback changes
   const handleSeekChange = useCallback(
     (value: number[]) => {
+      isSeekingRef.current = true;
       const newTime = value[0];
       setCurrentTime(newTime);
     },
@@ -814,6 +825,9 @@ export default function PitchShiftedAudio({
       if (html5AudioRef.current) {
         html5AudioRef.current.currentTime = newTime;
       }
+
+      // Allow progress updates again
+      isSeekingRef.current = false;
 
       // Restart playback if was playing
       if (wasPlaying) {
