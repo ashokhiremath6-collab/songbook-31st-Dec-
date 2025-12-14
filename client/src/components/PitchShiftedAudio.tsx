@@ -794,6 +794,11 @@ export default function PitchShiftedAudio({
       if (isPlaying) {
         stopPlayback();
         await startPlayback(newTime);
+      } else {
+        // Update audio element position even when paused (for iOS HTML5 fallback)
+        if (html5AudioRef.current) {
+          html5AudioRef.current.currentTime = newTime;
+        }
       }
     },
     [isPlaying, startPlayback, stopPlayback]
