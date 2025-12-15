@@ -707,6 +707,7 @@ export default function PitchShiftedAudio({
         source.connect(gainNodeRef.current);
 
         source.onended = () => {
+          console.log("[Audio] onended fired, isSeekingRef:", isSeekingRef.current, "isManualStopRef:", isManualStopRef.current);
           // Ignore if we're seeking or manually paused (source was stopped intentionally)
           if (isSeekingRef.current || isManualStopRef.current) {
             console.log("[Audio] Playback ended (ignored - seeking or manual stop)");
@@ -714,7 +715,7 @@ export default function PitchShiftedAudio({
             return;
           }
           // Natural end of playback - reset to beginning
-          console.log("[Audio] Playback ended naturally");
+          console.log("[Audio] Playback ended naturally - resetting to 0");
           isPlayingRef.current = false;
           setIsPlaying(false);
           setCurrentTime(0);
@@ -757,6 +758,7 @@ export default function PitchShiftedAudio({
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
     isManualStopRef.current = true;
+    console.log("[Audio] stopPlayback called, forSeeking:", forSeeking, "isManualStopRef:", isManualStopRef.current);
     
     // Calculate pause position BEFORE stopping
     let pausePosition = 0;
@@ -766,6 +768,7 @@ export default function PitchShiftedAudio({
     } else if (audioContextRef.current) {
       pausePosition = audioContextRef.current.currentTime - startTimeRef.current;
     }
+    console.log("[Audio] Pause position calculated:", pausePosition);
 
     if (sourceNodeRef.current) {
       // Remove onended handler BEFORE stopping to prevent it from firing during seek
