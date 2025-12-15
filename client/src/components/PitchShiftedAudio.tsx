@@ -144,6 +144,7 @@ export default function PitchShiftedAudio({
   const isPlayingRef = useRef(false); // Track playing state for animation frames
   const isSeekingRef = useRef(false); // Prevent progress updates while seeking
   const isManualStopRef = useRef(false); // Track if playback was manually stopped (pause)
+  const currentTimeRef = useRef(0); // Track current time in a ref for reliable pause position
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -490,11 +491,14 @@ export default function PitchShiftedAudio({
         originalBufferRef.current?.duration ||
         duration;
 
-      setCurrentTime(Math.min(elapsed, bufferDuration));
+      const newTime = Math.min(elapsed, bufferDuration);
+      currentTimeRef.current = newTime; // Update ref for reliable pause position
+      setCurrentTime(newTime);
 
       if (elapsed < bufferDuration) {
         animationFrameRef.current = requestAnimationFrame(updateProgress);
       } else {
+        currentTimeRef.current = 0;
         isPlayingRef.current = false;
         setIsPlaying(false);
         setCurrentTime(0);
@@ -576,6 +580,7 @@ export default function PitchShiftedAudio({
           
           audio.onended = () => {
             console.log("[Audio iOS] Playback ended");
+            currentTimeRef.current = 0;
             isPlayingRef.current = false;
             setIsPlaying(false);
             setCurrentTime(0);
@@ -618,6 +623,8 @@ export default function PitchShiftedAudio({
         await audio.play();
         console.log("[Audio iOS] HTML5 Audio playing");
         
+        // Initialize currentTimeRef to the starting offset
+        currentTimeRef.current = offset;
         isPlayingRef.current = true;
         setIsPlaying(true);
         onPlay?.();
@@ -627,7 +634,9 @@ export default function PitchShiftedAudio({
           if (html5AudioRef.current && !html5AudioRef.current.paused) {
             // Skip updates while user is seeking
             if (!isSeekingRef.current) {
-              setCurrentTime(html5AudioRef.current.currentTime);
+              const newTime = html5AudioRef.current.currentTime;
+              currentTimeRef.current = newTime; // Update ref for reliable pause position
+              setCurrentTime(newTime);
             }
             animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
           }
@@ -716,6 +725,7 @@ export default function PitchShiftedAudio({
           }
           // Natural end of playback - reset to beginning
           console.log("[Audio] Playback ended naturally - resetting to 0");
+          currentTimeRef.current = 0;
           isPlayingRef.current = false;
           setIsPlaying(false);
           setCurrentTime(0);
@@ -729,6 +739,8 @@ export default function PitchShiftedAudio({
 
         console.log("[Audio] Starting source at offset:", offset);
         source.start(0, offset);
+        // Initialize currentTimeRef to the starting offset
+        currentTimeRef.current = offset;
         isPlayingRef.current = true;
         setIsPlaying(true);
         onPlay?.();
@@ -758,17 +770,16 @@ export default function PitchShiftedAudio({
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
     isManualStopRef.current = true;
-    console.log("[Audio] stopPlayback called, forSeeking:", forSeeking, "isManualStopRef:", isManualStopRef.current);
     
-    // Calculate pause position BEFORE stopping
-    let pausePosition = 0;
+    // Use currentTimeRef for reliable pause position (updated by animation frame)
+    // This is more reliable than recalculating from audio context timing
+    const pausePosition = currentTimeRef.current;
+    console.log("[Audio] stopPlayback called, forSeeking:", forSeeking, "pausePosition from ref:", pausePosition);
+    
+    // Pause HTML5 audio if using iOS fallback
     if (useHtml5Fallback.current && html5AudioRef.current) {
-      pausePosition = html5AudioRef.current.currentTime;
       html5AudioRef.current.pause();
-    } else if (audioContextRef.current) {
-      pausePosition = audioContextRef.current.currentTime - startTimeRef.current;
     }
-    console.log("[Audio] Pause position calculated:", pausePosition);
 
     if (sourceNodeRef.current) {
       // Remove onended handler BEFORE stopping to prevent it from resetting position
@@ -823,6 +834,7 @@ export default function PitchShiftedAudio({
     (value: number[]) => {
       isSeekingRef.current = true;
       const newTime = value[0];
+      currentTimeRef.current = newTime; // Update ref during seek
       setCurrentTime(newTime);
     },
     []
