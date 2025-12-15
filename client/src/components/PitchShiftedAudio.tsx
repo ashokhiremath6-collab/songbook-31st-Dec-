@@ -771,10 +771,9 @@ export default function PitchShiftedAudio({
     console.log("[Audio] Pause position calculated:", pausePosition);
 
     if (sourceNodeRef.current) {
-      // Remove onended handler BEFORE stopping to prevent it from firing during seek
-      if (forSeeking) {
-        sourceNodeRef.current.onended = null;
-      }
+      // Remove onended handler BEFORE stopping to prevent it from resetting position
+      // This is necessary for both pause and seek operations
+      sourceNodeRef.current.onended = null;
       try {
         sourceNodeRef.current.stop();
       } catch {}
