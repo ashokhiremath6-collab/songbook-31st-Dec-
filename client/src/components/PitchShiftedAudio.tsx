@@ -143,6 +143,7 @@ export default function PitchShiftedAudio({
   const isTogglingRef = useRef(false); // Prevent rapid button taps
   const isPlayingRef = useRef(false); // Track playing state for animation frames
   const isSeekingRef = useRef(false); // Prevent progress updates while seeking
+  const isManualStopRef = useRef(false); // Track if playback was manually stopped (pause)
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -706,12 +707,14 @@ export default function PitchShiftedAudio({
         source.connect(gainNodeRef.current);
 
         source.onended = () => {
-          // Ignore if we're seeking (source was stopped intentionally for seek)
-          if (isSeekingRef.current) {
-            console.log("[Audio] Playback ended (ignored - seeking)");
+          // Ignore if we're seeking or manually paused (source was stopped intentionally)
+          if (isSeekingRef.current || isManualStopRef.current) {
+            console.log("[Audio] Playback ended (ignored - seeking or manual stop)");
+            isManualStopRef.current = false;
             return;
           }
-          console.log("[Audio] Playback ended");
+          // Natural end of playback - reset to beginning
+          console.log("[Audio] Playback ended naturally");
           isPlayingRef.current = false;
           setIsPlaying(false);
           setCurrentTime(0);
@@ -752,6 +755,9 @@ export default function PitchShiftedAudio({
   );
 
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
+    // Mark as manual stop so onended handler knows to preserve position
+    isManualStopRef.current = true;
+    
     // Handle iOS HTML5 Audio fallback
     if (useHtml5Fallback.current && html5AudioRef.current) {
       if (!forSeeking) {
@@ -761,7 +767,7 @@ export default function PitchShiftedAudio({
     }
 
     if (sourceNodeRef.current) {
-      // Remove onended handler BEFORE stopping to prevent it from firing
+      // Remove onended handler BEFORE stopping to prevent it from firing during seek
       if (forSeeking) {
         sourceNodeRef.current.onended = null;
       }
