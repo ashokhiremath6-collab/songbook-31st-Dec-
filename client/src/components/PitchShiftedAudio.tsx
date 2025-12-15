@@ -758,12 +758,13 @@ export default function PitchShiftedAudio({
     // Mark as manual stop so onended handler knows to preserve position
     isManualStopRef.current = true;
     
-    // Handle iOS HTML5 Audio fallback
+    // Calculate pause position BEFORE stopping
+    let pausePosition = 0;
     if (useHtml5Fallback.current && html5AudioRef.current) {
-      if (!forSeeking) {
-        pauseOffsetRef.current = html5AudioRef.current.currentTime;
-      }
+      pausePosition = html5AudioRef.current.currentTime;
       html5AudioRef.current.pause();
+    } else if (audioContextRef.current) {
+      pausePosition = audioContextRef.current.currentTime - startTimeRef.current;
     }
 
     if (sourceNodeRef.current) {
@@ -782,9 +783,10 @@ export default function PitchShiftedAudio({
       animationFrameRef.current = null;
     }
 
-    if (audioContextRef.current && !useHtml5Fallback.current && !forSeeking) {
-      pauseOffsetRef.current =
-        audioContextRef.current.currentTime - startTimeRef.current;
+    // Save pause position (unless seeking, which sets its own position)
+    if (!forSeeking) {
+      pauseOffsetRef.current = pausePosition;
+      setCurrentTime(pausePosition); // Keep slider at paused position
     }
 
     isPlayingRef.current = false;
