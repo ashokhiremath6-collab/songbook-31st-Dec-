@@ -204,6 +204,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAudio, setIsUploadingAudio] = useState<boolean>(false);
+  const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false); // Track audio playback to hide toolbar buttons
 
   // Wake Lock API - prevents screen from dimming during song viewing
   const requestWakeLock = useCallback(async () => {
@@ -605,6 +606,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const handleAudioPlay = useCallback(async () => {
     // Request wake lock to prevent screen from dimming during playback
     await requestWakeLock();
+    setIsAudioPlaying(true); // Track that audio is playing
     if (!isAutoScrolling) {
       lastScrollTimeRef.current = performance.now();
       accumulatedScrollRef.current = 0;
@@ -614,6 +616,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
   // Handle audio pause - stop auto-scroll
   const handleAudioPause = useCallback(() => {
+    setIsAudioPlaying(false); // Track that audio is paused
     if (isAutoScrolling) {
       setIsAutoScrolling(false);
       if (autoScrollRef.current) {
@@ -883,45 +886,50 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               <Pencil className="h-4 w-4" />
             </Button>
 
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={handleStarClick}
-              data-testid="button-toggle-favorite"
-              className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
-            >
-              <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
-            </Button>
-            
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
+            {/* Hide star and delete buttons while audio is playing to save space on mobile */}
+            {!isAudioPlaying && (
+              <>
                 <Button
                   size="icon"
                   variant="outline"
-                  data-testid="button-delete-song"
+                  onClick={handleStarClick}
+                  data-testid="button-toggle-favorite"
+                  className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
                 </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete Song</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Are you sure you want to delete "{song.title}"? This action cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => onDelete(song.id)}
-                    data-testid="button-confirm-delete"
-                    className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2"
-                  >
-                    Delete
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+                
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      data-testid="button-delete-song"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete Song</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Are you sure you want to delete "{song.title}"? This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => onDelete(song.id)}
+                        data-testid="button-confirm-delete"
+                        className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2"
+                      >
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </>
+            )}
           </div>
         </div>
 
@@ -1269,45 +1277,50 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             </a>
           </Button>
 
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={handleStarClick}
-            data-testid="button-toggle-favorite"
-            className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
-          >
-            <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
-          </Button>
-          
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
+          {/* Hide star and delete buttons while audio is playing to save space on mobile */}
+          {!isAudioPlaying && (
+            <>
               <Button
                 size="icon"
                 variant="outline"
-                data-testid="button-delete-song"
+                onClick={handleStarClick}
+                data-testid="button-toggle-favorite"
+                className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
               >
-                <Trash2 className="h-4 w-4" />
+                <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
               </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Song</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Are you sure you want to delete "{song.title}"? This action cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => onDelete(song.id)}
-                  data-testid="button-confirm-delete"
-                  className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2"
-                >
-                  Delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+              
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    data-testid="button-delete-song"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Song</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Are you sure you want to delete "{song.title}"? This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={() => onDelete(song.id)}
+                      data-testid="button-confirm-delete"
+                      className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2"
+                    >
+                      Delete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>
+          )}
         </div>
       </div>
 
