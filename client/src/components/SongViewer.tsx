@@ -712,7 +712,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           </div>
         )}
 
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
+        {/* Header with conditional compact mode during audio playback */}
+        <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isAudioPlaying ? 'py-2' : 'py-4'}`}>
           <div className="flex items-center gap-3">
             {/* Back button */}
             <Button
@@ -759,22 +760,24 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-semibold" data-testid="text-song-title">
+                  <h2 className={`font-semibold ${isAudioPlaying ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
                     {song.title}
                   </h2>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => setIsEditingTitle(true)}
-                    className="h-6 w-6"
-                    data-testid="button-edit-title"
-                    title="Edit title"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
+                  {!isAudioPlaying && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setIsEditingTitle(true)}
+                      className="h-6 w-6"
+                      data-testid="button-edit-title"
+                      title="Edit title"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </Button>
+                  )}
                 </div>
               )}
-              <p className="text-sm text-muted-foreground">Word Document</p>
+              {!isAudioPlaying && <p className="text-sm text-muted-foreground">Word Document</p>}
             </div>
           </div>
 
@@ -873,22 +876,22 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               </a>
             </Button>
 
-            <Button
-              size="icon"
-              variant="outline"
-              onClick={() => {
-                setEditedText(displayText);
-                setIsEditing(true);
-              }}
-              data-testid="button-edit-text"
-              title="Edit text content"
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
-
-            {/* Hide star and delete buttons while audio is playing to save space on mobile */}
+            {/* Hide edit, star, and delete buttons while audio is playing to save space on mobile */}
             {!isAudioPlaying && (
               <>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  onClick={() => {
+                    setEditedText(displayText);
+                    setIsEditing(true);
+                  }}
+                  data-testid="button-edit-text"
+                  title="Edit text content"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+
                 <Button
                   size="icon"
                   variant="outline"
@@ -1118,7 +1121,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         </div>
       )}
 
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card">
+      {/* Header with conditional compact mode during audio playback */}
+      <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isAudioPlaying ? 'py-2' : 'py-4'}`}>
         <div className="flex items-center gap-3">
           {/* Back button */}
           <Button
@@ -1165,24 +1169,28 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-semibold" data-testid="text-song-title">
+                <h2 className={`font-semibold ${isAudioPlaying ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
                   {song.title}
                 </h2>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => setIsEditingTitle(true)}
-                  className="h-6 w-6"
-                  data-testid="button-edit-title"
-                  title="Edit title"
-                >
-                  <Pencil className="h-3 w-3" />
-                </Button>
+                {!isAudioPlaying && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => setIsEditingTitle(true)}
+                    className="h-6 w-6"
+                    data-testid="button-edit-title"
+                    title="Edit title"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                )}
               </div>
             )}
-            <p className="text-sm text-muted-foreground">
-              Page {pageNumber} of {numPages}
-            </p>
+            {!isAudioPlaying && (
+              <p className="text-sm text-muted-foreground">
+                Page {pageNumber} of {numPages}
+              </p>
+            )}
           </div>
         </div>
 
