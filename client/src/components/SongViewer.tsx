@@ -205,6 +205,27 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const audioInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAudio, setIsUploadingAudio] = useState<boolean>(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false); // Track audio playback to hide toolbar buttons
+  const [isUserScrolling, setIsUserScrolling] = useState<boolean>(false); // Track user scroll activity
+  const scrollTimeoutRef = useRef<number | null>(null); // Debounce timeout for scroll inactivity
+
+  // Unified compact mode: active during audio playback, auto-scroll, or manual scrolling
+  const isCompactMode = isAudioPlaying || isAutoScrolling || isUserScrolling;
+
+  // Handle scroll activity detection with debounced reset
+  const handleScrollActivity = useCallback(() => {
+    setIsUserScrolling(true);
+    
+    // Clear existing timeout
+    if (scrollTimeoutRef.current) {
+      window.clearTimeout(scrollTimeoutRef.current);
+    }
+    
+    // Reset after 4 seconds of inactivity
+    scrollTimeoutRef.current = window.setTimeout(() => {
+      setIsUserScrolling(false);
+      scrollTimeoutRef.current = null;
+    }, 4000);
+  }, []);
 
   // Wake Lock API - prevents screen from dimming during song viewing
   const requestWakeLock = useCallback(async () => {
@@ -259,6 +280,29 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       releaseWakeLock();
     };
   }, [releaseWakeLock]);
+
+  // Attach scroll listener to content area for compact mode detection
+  useEffect(() => {
+    const contentEl = contentRef.current;
+    if (!contentEl) return;
+
+    const onScroll = () => handleScrollActivity();
+    const onTouchMove = () => handleScrollActivity();
+    const onWheel = () => handleScrollActivity();
+
+    contentEl.addEventListener('scroll', onScroll, { passive: true });
+    contentEl.addEventListener('touchmove', onTouchMove, { passive: true });
+    contentEl.addEventListener('wheel', onWheel, { passive: true });
+
+    return () => {
+      contentEl.removeEventListener('scroll', onScroll);
+      contentEl.removeEventListener('touchmove', onTouchMove);
+      contentEl.removeEventListener('wheel', onWheel);
+      if (scrollTimeoutRef.current) {
+        window.clearTimeout(scrollTimeoutRef.current);
+      }
+    };
+  }, [handleScrollActivity]);
 
   // Keep editedTitle in sync when song changes
   useEffect(() => {
@@ -712,8 +756,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           </div>
         )}
 
-        {/* Header with conditional compact mode during audio playback */}
-        <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isAudioPlaying ? 'py-2' : 'py-4'}`}>
+        {/* Header with conditional compact mode during scrolling/playback */}
+        <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isCompactMode ? 'py-2' : 'py-4'}`}>
           <div className="flex items-center gap-3">
             {/* Back button */}
             <Button
@@ -760,10 +804,10 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <h2 className={`font-semibold ${isAudioPlaying ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
+                  <h2 className={`font-semibold ${isCompactMode ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
                     {song.title}
                   </h2>
-                  {!isAudioPlaying && (
+                  {!isCompactMode && (
                     <Button
                       size="icon"
                       variant="ghost"
@@ -777,7 +821,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                   )}
                 </div>
               )}
-              {!isAudioPlaying && <p className="text-sm text-muted-foreground">Word Document</p>}
+              {!isCompactMode && <p className="text-sm text-muted-foreground">Word Document</p>}
             </div>
           </div>
 
@@ -876,8 +920,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               </a>
             </Button>
 
-            {/* Hide edit, star, and delete buttons while audio is playing to save space on mobile */}
-            {!isAudioPlaying && (
+            {/* Hide edit, star, and delete buttons in compact mode to save space on mobile */}
+            {!isCompactMode && (
               <>
                 <Button
                   size="icon"
@@ -1121,8 +1165,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         </div>
       )}
 
-      {/* Header with conditional compact mode during audio playback */}
-      <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isAudioPlaying ? 'py-2' : 'py-4'}`}>
+      {/* Header with conditional compact mode during scrolling/playback */}
+      <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isCompactMode ? 'py-2' : 'py-4'}`}>
         <div className="flex items-center gap-3">
           {/* Back button */}
           <Button
@@ -1169,10 +1213,10 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <h2 className={`font-semibold ${isAudioPlaying ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
+                <h2 className={`font-semibold ${isCompactMode ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
                   {song.title}
                 </h2>
-                {!isAudioPlaying && (
+                {!isCompactMode && (
                   <Button
                     size="icon"
                     variant="ghost"
@@ -1186,7 +1230,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                 )}
               </div>
             )}
-            {!isAudioPlaying && (
+            {!isCompactMode && (
               <p className="text-sm text-muted-foreground">
                 Page {pageNumber} of {numPages}
               </p>
@@ -1285,8 +1329,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             </a>
           </Button>
 
-          {/* Hide star and delete buttons while audio is playing to save space on mobile */}
-          {!isAudioPlaying && (
+          {/* Hide star and delete buttons in compact mode to save space on mobile */}
+          {!isCompactMode && (
             <>
               <Button
                 size="icon"
