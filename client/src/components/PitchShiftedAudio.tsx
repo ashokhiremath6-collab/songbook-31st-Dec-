@@ -241,8 +241,9 @@ export default function PitchShiftedAudio({
 
       const st = new SoundTouch(sampleRate);
       
-      // Convert semitones to pitch ratio: 2^(semitones/12)
-      const pitchRatio = Math.pow(2, semitones / 12);
+      // Apply correction (-0.12 semitones / ~12 cents) to compensate for SoundTouch sharpness
+      const correctedSemitones = semitones - 0.12;
+      const pitchRatio = Math.pow(2, correctedSemitones / 12);
       
       // Set all parameters explicitly for accurate pitch shifting
       st.pitch = pitchRatio;
