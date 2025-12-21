@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SoundTouch } from "soundtouch-ts";
-import { Play, Pause, Volume2, VolumeX, Loader2, Download, ArrowLeft } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,6 @@ interface PitchShiftedAudioProps {
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
   onAudioGainChange?: (gain: number) => void;
-  onBack?: () => void;
 }
 
 function audioBufferToMp3(buffer: AudioBuffer): Blob {
@@ -114,7 +113,6 @@ export default function PitchShiftedAudio({
   onPause,
   onTransposeChange,
   onAudioGainChange,
-  onBack,
 }: PitchShiftedAudioProps) {
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
@@ -1053,18 +1051,17 @@ export default function PitchShiftedAudio({
   return (
     <div className="px-4 py-3 border-b border-border bg-muted/30">
       <div className="flex items-center gap-3 flex-wrap">
-        {onBack && (
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={onBack}
-            data-testid="button-audio-back"
-            title="Back to song list"
-            className="flex-shrink-0"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-        )}
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={() => handleSeekCommit([0])}
+          disabled={isLoading || !duration}
+          data-testid="button-audio-rewind"
+          title="Restart from beginning"
+          className="flex-shrink-0"
+        >
+          <SkipBack className="h-4 w-4" />
+        </Button>
 
         <Button
           size="icon"
