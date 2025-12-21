@@ -723,6 +723,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             onAudioGainChange={handleAudioGainChange}
             songId={song.id}
             songTitle={song.title}
+            onBack={onBack}
           />
         ) : (
           <div className="px-4 py-3 border-b border-border bg-muted/30">
@@ -1132,6 +1133,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           onAudioGainChange={handleAudioGainChange}
           songId={song.id}
           songTitle={song.title}
+          onBack={onBack}
         />
       ) : (
         <div className="px-4 py-3 border-b border-border bg-muted/30">
