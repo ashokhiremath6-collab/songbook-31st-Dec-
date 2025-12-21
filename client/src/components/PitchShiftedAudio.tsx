@@ -759,6 +759,7 @@ export default function PitchShiftedAudio({
       transpose,
       isMuted,
       volume,
+      audioGain,
       onPlay,
       onPause,
       updateProgress,
@@ -766,6 +767,16 @@ export default function PitchShiftedAudio({
       startPlaybackIOS,
     ]
   );
+
+  // Update gain node in real-time when audioGain changes during playback
+  useEffect(() => {
+    if (gainNodeRef.current && isPlaying) {
+      const gainBoost = audioGain ?? 1.3;
+      const finalGain = isMuted ? 0 : volume * gainBoost;
+      gainNodeRef.current.gain.value = finalGain;
+      console.log("[Audio] Gain updated to:", finalGain);
+    }
+  }, [audioGain, isMuted, volume, isPlaying]);
 
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
