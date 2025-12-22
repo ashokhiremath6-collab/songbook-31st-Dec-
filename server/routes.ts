@@ -47,6 +47,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const createSongSchema = z.object({
         title: z.string().min(1),
+        artist: z.string().optional(),
         fileName: z.string().min(1),
         objectPath: z.string().startsWith("/objects/"),
         fileType: z.enum(["pdf", "docx"]),
@@ -113,6 +114,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const song = await storage.createSong({
         title: validatedData.title,
+        artist: validatedData.artist || null,
         fileName: validatedData.fileName,
         fileUrl: validatedData.objectPath,
         fileType: actualFileType,
