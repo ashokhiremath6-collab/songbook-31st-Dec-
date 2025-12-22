@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 interface UploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpload: (file: File, title: string, audioFile?: File) => void;
+  onUpload: (file: File, title: string, artist?: string, audioFile?: File) => void;
 }
 
 export default function UploadDialog({
@@ -27,6 +27,7 @@ export default function UploadDialog({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedAudioFile, setSelectedAudioFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
+  const [artist, setArtist] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -43,6 +44,7 @@ export default function UploadDialog({
       setSelectedFile(null);
       setSelectedAudioFile(null);
       setTitle("");
+      setArtist("");
     }
   }, [open]);
 
@@ -157,10 +159,11 @@ export default function UploadDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedFile && title) {
-      onUpload(selectedFile, title, selectedAudioFile || undefined);
+      onUpload(selectedFile, title, artist || undefined, selectedAudioFile || undefined);
       setSelectedFile(null);
       setSelectedAudioFile(null);
       setTitle("");
+      setArtist("");
       onOpenChange(false);
     }
   };
@@ -254,6 +257,17 @@ export default function UploadDialog({
               placeholder="Enter song title"
               required
               data-testid="input-title"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="song-artist">Artist (optional)</Label>
+            <Input
+              id="song-artist"
+              value={artist}
+              onChange={(e) => setArtist(e.target.value)}
+              placeholder="Enter artist name"
+              data-testid="input-artist"
             />
           </div>
 

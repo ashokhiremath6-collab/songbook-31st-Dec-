@@ -1,8 +1,15 @@
 import { useState, useMemo, useEffect } from "react";
-import { Plus, Music, Star, List } from "lucide-react";
+import { Plus, Music, Star, List, User, X } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import SongList from "@/components/SongList";
 import SongViewer from "@/components/SongViewer";
 import SearchBar from "@/components/SearchBar";
@@ -18,6 +25,7 @@ export default function Home() {
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
 
   const { data: songs = [], isLoading } = useQuery<Song[]>({
@@ -55,10 +63,12 @@ export default function Home() {
     mutationFn: async ({
       file,
       title,
+      artist,
       audioFile,
     }: {
       file: File;
       title: string;
+      artist?: string;
       audioFile?: File;
     }) => {
       // Force fresh read of file content to bypass browser caching
@@ -113,6 +123,7 @@ export default function Home() {
       const fileType = file.type === "application/pdf" ? "pdf" : "docx";
       const createResponse = await apiRequest("POST", "/api/songs", {
         title,
+        artist,
         fileName: file.name,
         objectPath,
         fileType,
@@ -172,22 +183,32 @@ export default function Home() {
     },
   });
 
+  // Get unique artists for the filter dropdown
+  const uniqueArtists = useMemo(() => {
+    const artists = songs
+      .map((song) => song.artist)
+      .filter((artist): artist is string => !!artist);
+    return Array.from(new Set(artists)).sort();
+  }, [songs]);
+
   const filteredSongs = useMemo(() => {
     return songs.filter((song) => {
       const matchesSearch = song.title
         .toLowerCase()
-        .includes(searchQuery.toLowerCase());
+        .includes(searchQuery.toLowerCase()) ||
+        (song.artist?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false);
       const matchesFavorites = !showFavoritesOnly || song.isFavorite;
-      return matchesSearch && matchesFavorites;
+      const matchesArtist = !selectedArtist || song.artist === selectedArtist;
+      return matchesSearch && matchesFavorites && matchesArtist;
     });
-  }, [songs, searchQuery, showFavoritesOnly]);
+  }, [songs, searchQuery, showFavoritesOnly, selectedArtist]);
 
   const handleToggleFavorite = (songId: string) => {
     toggleFavoriteMutation.mutate(songId);
   };
 
-  const handleUpload = (file: File, title: string, audioFile?: File) => {
-    uploadMutation.mutate({ file, title, audioFile });
+  const handleUpload = (file: File, title: string, artist?: string, audioFile?: File) => {
+    uploadMutation.mutate({ file, title, artist, audioFile });
     setUploadDialogOpen(false);
   };
 
@@ -261,6 +282,39 @@ export default function Home() {
               </Badge>
             </Button>
           </div>
+
+          {/* Artist Filter */}
+          {uniqueArtists.length > 0 && (
+            <div className="mt-3 flex items-center gap-2">
+              <Select
+                value={selectedArtist || "all"}
+                onValueChange={(value) => setSelectedArtist(value === "all" ? null : value)}
+              >
+                <SelectTrigger className="w-full" data-testid="select-artist-filter">
+                  <User className="h-4 w-4 mr-2 text-muted-foreground" />
+                  <SelectValue placeholder="Filter by artist" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Artists</SelectItem>
+                  {uniqueArtists.map((artist) => (
+                    <SelectItem key={artist} value={artist}>
+                      {artist}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedArtist && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSelectedArtist(null)}
+                  data-testid="button-clear-artist-filter"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Song List */}
