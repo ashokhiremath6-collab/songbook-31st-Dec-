@@ -308,15 +308,32 @@ export default function PitchShiftedAudio({
         offset += chunk.length;
       }
 
-      // Apply gain compensation - SoundTouch tends to reduce volume during pitch shifting
-      // Boost by ~80% to restore original perceived volume (with soft limiting to prevent clipping)
-      const gainBoost = 1.8;
+      // Apply peak normalization - find the peak and normalize to 0.9 to preserve headroom
+      // This prevents distortion while maintaining consistent volume levels
+      let peak = 0;
       for (let i = 0; i < finalBuffer.length; i++) {
-        let sample = finalBuffer[i] * gainBoost;
-        // Soft limiter to prevent harsh clipping
-        if (sample > 0.95) sample = 0.95 + (sample - 0.95) * 0.1;
-        else if (sample < -0.95) sample = -0.95 + (sample + 0.95) * 0.1;
-        finalBuffer[i] = Math.max(-1, Math.min(1, sample));
+        const abs = Math.abs(finalBuffer[i]);
+        if (abs > peak) peak = abs;
+      }
+      
+      // Only normalize if peak is too low (below 0.5) or too high (above 0.95)
+      // Target level is 0.9 to leave headroom for the external gain control
+      const targetPeak = 0.9;
+      if (peak > 0.001) { // Avoid division by near-zero
+        let normalizationGain = 1.0;
+        if (peak < 0.5) {
+          // Audio is too quiet after pitch shift, boost it
+          normalizationGain = Math.min(targetPeak / peak, 2.0); // Cap boost at 2x
+        } else if (peak > 0.95) {
+          // Audio is too hot, reduce to prevent clipping
+          normalizationGain = targetPeak / peak;
+        }
+        
+        if (normalizationGain !== 1.0) {
+          for (let i = 0; i < finalBuffer.length; i++) {
+            finalBuffer[i] = finalBuffer[i] * normalizationGain;
+          }
+        }
       }
 
       return finalBuffer;
