@@ -173,6 +173,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update artist
+  app.patch("/api/songs/:id/artist", async (req, res) => {
+    try {
+      const artistSchema = z.object({
+        artist: z.string().nullable(),
+      });
+      const { artist } = artistSchema.parse(req.body);
+      
+      const song = await storage.updateSong(req.params.id, { artist });
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating artist:", error);
+      res.status(500).json({ error: "Failed to update artist" });
+    }
+  });
+
   // Update scroll speed
   app.post("/api/songs/:id/scroll-speed", async (req, res) => {
     try {

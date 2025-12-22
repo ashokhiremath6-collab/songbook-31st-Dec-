@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -196,6 +196,8 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
   const [editedTitle, setEditedTitle] = useState<string>(song.title);
+  const [isEditingArtist, setIsEditingArtist] = useState<boolean>(false);
+  const [editedArtist, setEditedArtist] = useState<string>(song.artist || "");
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
@@ -304,11 +306,13 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     };
   }, [handleScrollActivity]);
 
-  // Keep editedTitle in sync when song changes
+  // Keep editedTitle and editedArtist in sync when song changes
   useEffect(() => {
     setEditedTitle(song.title);
     setIsEditingTitle(false);
-  }, [song.id, song.title]);
+    setEditedArtist(song.artist || "");
+    setIsEditingArtist(false);
+  }, [song.id, song.title, song.artist]);
 
   // Mutation for saving title
   const saveTitleMutation = useMutation({
@@ -339,6 +343,38 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const handleCancelTitleEdit = () => {
     setIsEditingTitle(false);
     setEditedTitle(song.title);
+  };
+
+  // Mutation for saving artist
+  const saveArtistMutation = useMutation({
+    mutationFn: async (artist: string | null) => {
+      const response = await apiRequest("PATCH", `/api/songs/${song.id}/artist`, { artist });
+      return response.json();
+    },
+    onSuccess: () => {
+      setIsEditingArtist(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
+    },
+    onError: (error) => {
+      console.error("Failed to save artist:", error);
+    }
+  });
+
+  const handleSaveArtist = () => {
+    const trimmed = editedArtist.trim();
+    const newArtist = trimmed || null;
+    if (newArtist !== (song.artist || null)) {
+      saveArtistMutation.mutate(newArtist);
+    } else {
+      setIsEditingArtist(false);
+      setEditedArtist(song.artist || "");
+    }
+  };
+
+  const handleCancelArtistEdit = () => {
+    setIsEditingArtist(false);
+    setEditedArtist(song.artist || "");
   };
 
   // Mutation for saving text content
@@ -821,7 +857,57 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                   )}
                 </div>
               )}
-              {!isCompactMode && <p className="text-sm text-muted-foreground">Word Document</p>}
+              {!isCompactMode && (
+                <div className="flex items-center gap-1">
+                  {isEditingArtist ? (
+                    <div className="flex items-center gap-2">
+                      <User className="h-3 w-3 text-muted-foreground" />
+                      <Input
+                        value={editedArtist}
+                        onChange={(e) => setEditedArtist(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSaveArtist();
+                          if (e.key === 'Escape') handleCancelArtistEdit();
+                        }}
+                        className="h-6 text-sm w-40"
+                        placeholder="Artist name"
+                        autoFocus
+                        data-testid="input-edit-artist"
+                      />
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={handleSaveArtist}
+                        disabled={saveArtistMutation.isPending}
+                        className="h-6 w-6"
+                        data-testid="button-save-artist"
+                      >
+                        <Save className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={handleCancelArtistEdit}
+                        className="h-6 w-6"
+                        data-testid="button-cancel-artist"
+                      >
+                        <X className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setIsEditingArtist(true)}
+                      className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                      data-testid="button-edit-artist"
+                      title={song.artist ? "Edit artist" : "Add artist"}
+                    >
+                      <User className="h-3 w-3" />
+                      <span>{song.artist || "Add artist"}</span>
+                      <Pencil className="h-3 w-3 opacity-50" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1227,6 +1313,57 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                   >
                     <Pencil className="h-3 w-3" />
                   </Button>
+                )}
+              </div>
+            )}
+            {!isCompactMode && (
+              <div className="flex items-center gap-1">
+                {isEditingArtist ? (
+                  <div className="flex items-center gap-2">
+                    <User className="h-3 w-3 text-muted-foreground" />
+                    <Input
+                      value={editedArtist}
+                      onChange={(e) => setEditedArtist(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveArtist();
+                        if (e.key === 'Escape') handleCancelArtistEdit();
+                      }}
+                      className="h-6 text-sm w-40"
+                      placeholder="Artist name"
+                      autoFocus
+                      data-testid="input-edit-artist"
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={handleSaveArtist}
+                      disabled={saveArtistMutation.isPending}
+                      className="h-6 w-6"
+                      data-testid="button-save-artist"
+                    >
+                      <Save className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={handleCancelArtistEdit}
+                      className="h-6 w-6"
+                      data-testid="button-cancel-artist"
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setIsEditingArtist(true)}
+                    className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                    data-testid="button-edit-artist"
+                    title={song.artist ? "Edit artist" : "Add artist"}
+                  >
+                    <User className="h-3 w-3" />
+                    <span>{song.artist || "Add artist"}</span>
+                    <Pencil className="h-3 w-3 opacity-50" />
+                  </button>
                 )}
               </div>
             )}
