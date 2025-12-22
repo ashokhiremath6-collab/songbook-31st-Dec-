@@ -38,6 +38,7 @@ export class MemStorage implements IStorage {
     const song: Song = { 
       id,
       title: insertSong.title,
+      artist: insertSong.artist ?? null,
       fileName: insertSong.fileName,
       fileUrl: insertSong.fileUrl,
       fileType: insertSong.fileType,

@@ -6,6 +6,7 @@ import { z } from "zod";
 export const songs = pgTable("songs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
+  artist: text("artist").default(sql`null`), // artist name for filtering
   fileName: text("file_name").notNull(),
   fileUrl: text("file_url").notNull(),
   fileType: text("file_type").notNull(), // "pdf" or "docx"
