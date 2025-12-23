@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Song } from "@shared/schema";
+import type { Song, DeviceType, DisplayPreferences } from "@shared/schema";
+import { detectDeviceType, getDeviceLabel } from "@/lib/deviceDetection";
 import mammoth from "mammoth";
 import PitchShiftedAudio from "./PitchShiftedAudio";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -175,8 +176,29 @@ interface SongViewerProps {
   onBack: () => void;
 }
 
+// Helper to get device-specific settings with fallback to legacy values
+function getDeviceSettings(song: Song, deviceType: DeviceType): { scrollSpeed: number; lineSpacing: number } {
+  const prefs = (song.displayPreferences || {}) as DisplayPreferences;
+  const devicePrefs = prefs[deviceType];
+  
+  if (devicePrefs) {
+    return { scrollSpeed: devicePrefs.scrollSpeed, lineSpacing: devicePrefs.lineSpacing };
+  }
+  
+  // Fallback to legacy values (stored as "desktop" baseline)
+  return { scrollSpeed: song.scrollSpeed || 50, lineSpacing: song.lineSpacing || 13 };
+}
+
 export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }: SongViewerProps) {
   const { toast } = useToast();
+  
+  // Detect device type once on mount and cache it - use useMemo to ensure consistent initialization
+  const initialDeviceType = useMemo(() => detectDeviceType(), []);
+  const [deviceType] = useState<DeviceType>(initialDeviceType);
+  
+  // Get initial settings based on the cached device type
+  const initialSettings = useMemo(() => getDeviceSettings(song, initialDeviceType), [song.id, initialDeviceType]);
+  
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
@@ -185,9 +207,9 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [docError, setDocError] = useState<string>("");
   const [textSize, setTextSize] = useState<number>(20);
   const [starBlink, setStarBlink] = useState<boolean>(false);
-  const [scrollSpeed, setScrollSpeed] = useState<number>(song.scrollSpeed || 50);
+  const [scrollSpeed, setScrollSpeed] = useState<number>(initialSettings.scrollSpeed);
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
-  const [lineSpacing, setLineSpacing] = useState<number>(song.lineSpacing || 13);
+  const [lineSpacing, setLineSpacing] = useState<number>(initialSettings.lineSpacing);
   const [transpose, setTranspose] = useState<number>(song.transpose || 0);
   const [audioGain, setAudioGain] = useState<number>(song.audioGain ?? 1.3);
   const [isEditing, setIsEditing] = useState<boolean>(false);
@@ -202,7 +224,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const contentRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef<number | null>(null);
   const lastScrollTimeRef = useRef<number>(0);
-  const scrollSpeedRef = useRef<number>(song.scrollSpeed || 50);
+  const scrollSpeedRef = useRef<number>(initialSettings.scrollSpeed);
   const accumulatedScrollRef = useRef<number>(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -540,13 +562,14 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     saveScrollSpeed(50);
   };
 
-  // Save scroll speed to database
+  // Save scroll speed to database (device-specific)
   const saveScrollSpeed = async (speed: number) => {
     try {
-      await apiRequest("POST", `/api/songs/${song.id}/scroll-speed`, {
+      await apiRequest("POST", `/api/songs/${song.id}/display-preferences`, {
+        deviceType,
         scrollSpeed: speed,
+        lineSpacing,
       });
-      // Invalidate the songs cache so the scroll speed is remembered
       queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
     } catch (error) {
       console.error("Failed to save scroll speed:", error);
@@ -560,13 +583,14 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     saveLineSpacing(newSpacing);
   };
 
-  // Save line spacing to database
+  // Save line spacing to database (device-specific)
   const saveLineSpacing = async (spacing: number) => {
     try {
-      await apiRequest("POST", `/api/songs/${song.id}/line-spacing`, {
+      await apiRequest("POST", `/api/songs/${song.id}/display-preferences`, {
+        deviceType,
+        scrollSpeed,
         lineSpacing: spacing,
       });
-      // Invalidate the songs cache so the line spacing is remembered
       queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
     } catch (error) {
       console.error("Failed to save line spacing:", error);

@@ -1,4 +1,4 @@
-import { type Song, type InsertSong, songs } from "@shared/schema";
+import { type Song, type InsertSong, type DeviceType, type DisplayPreferences, type DeviceDisplayPrefs, songs } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -12,6 +12,7 @@ export interface IStorage {
   toggleFavorite(id: string): Promise<Song | undefined>;
   updateScrollSpeed(id: string, scrollSpeed: number): Promise<Song | undefined>;
   updateLineSpacing(id: string, lineSpacing: number): Promise<Song | undefined>;
+  updateDeviceDisplayPrefs(id: string, deviceType: DeviceType, prefs: DeviceDisplayPrefs): Promise<Song | undefined>;
   updateTranspose(id: string, transpose: number): Promise<Song | undefined>;
   updateTextContent(id: string, textContent: string): Promise<Song | undefined>;
   updateAudioGain(id: string, audioGain: number): Promise<Song | undefined>;
@@ -48,6 +49,7 @@ export class MemStorage implements IStorage {
       audioFileType: insertSong.audioFileType ?? null,
       scrollSpeed: insertSong.scrollSpeed ?? 50,
       lineSpacing: insertSong.lineSpacing ?? 13,
+      displayPreferences: (insertSong.displayPreferences ?? {}) as DisplayPreferences,
       transpose: insertSong.transpose ?? 0,
       textContent: insertSong.textContent ?? null,
       audioGain: insertSong.audioGain ?? 1.3,
@@ -60,7 +62,11 @@ export class MemStorage implements IStorage {
     const song = this.songs.get(id);
     if (!song) return undefined;
     
-    const updatedSong = { ...song, ...updates };
+    const updatedSong = { 
+      ...song, 
+      ...updates,
+      displayPreferences: (updates.displayPreferences ?? song.displayPreferences ?? {}) as DisplayPreferences,
+    };
     this.songs.set(id, updatedSong);
     return updatedSong;
   }
@@ -92,6 +98,20 @@ export class MemStorage implements IStorage {
     if (!song) return undefined;
     
     const updatedSong = { ...song, lineSpacing };
+    this.songs.set(id, updatedSong);
+    return updatedSong;
+  }
+
+  async updateDeviceDisplayPrefs(id: string, deviceType: DeviceType, prefs: DeviceDisplayPrefs): Promise<Song | undefined> {
+    const song = this.songs.get(id);
+    if (!song) return undefined;
+    
+    const currentPrefs = song.displayPreferences || {};
+    const updatedPrefs: DisplayPreferences = {
+      ...currentPrefs,
+      [deviceType]: prefs,
+    };
+    const updatedSong = { ...song, displayPreferences: updatedPrefs };
     this.songs.set(id, updatedSong);
     return updatedSong;
   }
@@ -150,14 +170,22 @@ export class DbStorage implements IStorage {
   }
 
   async createSong(insertSong: InsertSong): Promise<Song> {
-    const result = await db.insert(songs).values(insertSong).returning();
+    const values = {
+      ...insertSong,
+      displayPreferences: (insertSong.displayPreferences ?? {}) as DisplayPreferences,
+    };
+    const result = await db.insert(songs).values(values).returning();
     return result[0];
   }
 
   async updateSong(id: string, updates: Partial<InsertSong>): Promise<Song | undefined> {
+    const setValues: Record<string, unknown> = { ...updates };
+    if (updates.displayPreferences !== undefined) {
+      setValues.displayPreferences = updates.displayPreferences as DisplayPreferences;
+    }
     const result = await db
       .update(songs)
-      .set(updates)
+      .set(setValues)
       .where(eq(songs.id, id))
       .returning();
     return result[0];
@@ -193,6 +221,24 @@ export class DbStorage implements IStorage {
     const result = await db
       .update(songs)
       .set({ lineSpacing })
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async updateDeviceDisplayPrefs(id: string, deviceType: DeviceType, prefs: DeviceDisplayPrefs): Promise<Song | undefined> {
+    const song = await this.getSong(id);
+    if (!song) return undefined;
+    
+    const currentPrefs = (song.displayPreferences || {}) as DisplayPreferences;
+    const updatedPrefs: DisplayPreferences = {
+      ...currentPrefs,
+      [deviceType]: prefs,
+    };
+    
+    const result = await db
+      .update(songs)
+      .set({ displayPreferences: updatedPrefs })
       .where(eq(songs.id, id))
       .returning();
     return result[0];

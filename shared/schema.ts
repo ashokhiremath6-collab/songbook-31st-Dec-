@@ -1,7 +1,26 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, boolean, integer, real } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, boolean, integer, real, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+
+// Device types for per-device settings
+export type DeviceType = "phone" | "tablet" | "desktop";
+
+// Zod schemas for display preferences
+export const deviceDisplayPrefsSchema = z.object({
+  scrollSpeed: z.number(),
+  lineSpacing: z.number(),
+});
+
+export const displayPreferencesSchema = z.object({
+  phone: deviceDisplayPrefsSchema.optional(),
+  tablet: deviceDisplayPrefsSchema.optional(),
+  desktop: deviceDisplayPrefsSchema.optional(),
+});
+
+// Types derived from Zod schemas
+export type DeviceDisplayPrefs = z.infer<typeof deviceDisplayPrefsSchema>;
+export type DisplayPreferences = z.infer<typeof displayPreferencesSchema>;
 
 export const songs = pgTable("songs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -14,8 +33,9 @@ export const songs = pgTable("songs", {
   audioFileName: text("audio_file_name").default(sql`null`),
   audioFileUrl: text("audio_file_url").default(sql`null`),
   audioFileType: text("audio_file_type").default(sql`null`), // "mp3", "wav", "m4a", etc.
-  scrollSpeed: integer("scroll_speed").notNull().default(50), // pixels per second for auto-scroll
-  lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (default 1.3)
+  scrollSpeed: integer("scroll_speed").notNull().default(50), // pixels per second for auto-scroll (legacy, kept for migration)
+  lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (legacy, kept for migration)
+  displayPreferences: jsonb("display_preferences").$type<DisplayPreferences>().default({}), // per-device settings
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)
   textContent: text("text_content").default(sql`null`), // editable text content for DOCX files
   audioGain: real("audio_gain").notNull().default(1.3), // per-song audio gain (0.5-2.0, default 1.3)

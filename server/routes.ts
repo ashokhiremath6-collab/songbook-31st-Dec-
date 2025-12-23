@@ -236,6 +236,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update device-specific display preferences (scroll speed and line spacing per device type)
+  app.post("/api/songs/:id/display-preferences", async (req, res) => {
+    try {
+      const displayPrefsSchema = z.object({
+        deviceType: z.enum(["phone", "tablet", "desktop"]),
+        scrollSpeed: z.number().int().min(10).max(200),
+        lineSpacing: z.number().int().min(8).max(30),
+      });
+      const { deviceType, scrollSpeed, lineSpacing } = displayPrefsSchema.parse(req.body);
+      
+      const song = await storage.updateDeviceDisplayPrefs(req.params.id, deviceType, { scrollSpeed, lineSpacing });
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error updating display preferences:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid display preferences", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to update display preferences" });
+    }
+  });
+
   // Update transpose (semitones)
   app.post("/api/songs/:id/transpose", async (req, res) => {
     try {

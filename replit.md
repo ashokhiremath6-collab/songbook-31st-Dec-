@@ -66,10 +66,31 @@ Preferred communication style: Simple, everyday language.
 - `songs` table with fields:
   - `id` (UUID primary key, auto-generated)
   - `title` (text, required)
+  - `artist` (text, optional) - for filtering by artist
   - `fileName` (text, required)
   - `fileUrl` (text, required) - Changed from objectPath to fileUrl in actual implementation
   - `fileType` (text, required) - "pdf" or "docx"
   - `isFavorite` (boolean, defaults to false)
+  - `audioFileName`, `audioFileUrl`, `audioFileType` - for backing tracks
+  - `scrollSpeed`, `lineSpacing` - legacy per-song settings (kept for migration)
+  - `displayPreferences` (JSONB) - per-device settings (phone/tablet/desktop)
+  - `transpose` (integer) - semitones to transpose audio
+  - `audioGain` (real) - per-song volume control
+  - `textContent` (text) - editable text for DOCX files
+
+**Device-Specific Display Preferences**
+- Users can have different scroll speed and line spacing settings per device type
+- Device types: phone (< 768px or mobile UA), tablet (768-1024px with touch), desktop (> 1024px)
+- Settings are stored in `displayPreferences` JSONB column with structure:
+  ```json
+  {
+    "phone": { "scrollSpeed": 40, "lineSpacing": 15 },
+    "tablet": { "scrollSpeed": 50, "lineSpacing": 14 },
+    "desktop": { "scrollSpeed": 60, "lineSpacing": 13 }
+  }
+  ```
+- Device is detected on component mount and cached for the session
+- Falls back to legacy scrollSpeed/lineSpacing values if device-specific not set
 
 **Storage Abstraction**
 - `IStorage` interface defines data access contract
