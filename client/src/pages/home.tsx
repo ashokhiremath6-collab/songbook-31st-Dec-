@@ -71,25 +71,44 @@ export default function Home() {
       artist?: string;
       audioFile?: File;
     }) => {
+      console.log("Starting upload for:", title);
+      
       // Force fresh read of file content to bypass browser caching
       const fileContent = await file.arrayBuffer();
       const freshFile = new Blob([fileContent], { type: file.type });
       
+      console.log("Getting upload URL...");
       // Get upload URL and permanent object path for sheet music
       const uploadResponse = await apiRequest("POST", "/api/objects/upload");
       const { uploadURL, objectPath } = await uploadResponse.json();
+      console.log("Got upload URL, uploading file...");
 
-      // Upload sheet music file directly to object storage using signed URL
-      const fileUploadResponse = await fetch(uploadURL, {
-        method: "PUT",
-        body: freshFile,
-        headers: {
-          "Content-Type": file.type,
-        },
-      });
+      // Upload sheet music file directly to object storage using signed URL with timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 120000); // 2 minute timeout
+      
+      try {
+        const fileUploadResponse = await fetch(uploadURL, {
+          method: "PUT",
+          body: freshFile,
+          headers: {
+            "Content-Type": file.type,
+          },
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
 
-      if (!fileUploadResponse.ok) {
-        throw new Error("Failed to upload file to storage");
+        if (!fileUploadResponse.ok) {
+          console.error("File upload failed:", fileUploadResponse.status, fileUploadResponse.statusText);
+          throw new Error(`Failed to upload file to storage: ${fileUploadResponse.status}`);
+        }
+        console.log("File uploaded successfully");
+      } catch (error: any) {
+        clearTimeout(timeoutId);
+        if (error.name === 'AbortError') {
+          throw new Error("Upload timed out - file may be too large");
+        }
+        throw error;
       }
 
       // Upload audio file if provided
@@ -98,19 +117,35 @@ export default function Home() {
       let audioFileType: string | undefined;
 
       if (audioFile) {
+        console.log("Uploading audio file...");
         const audioUploadResponse = await apiRequest("POST", "/api/objects/upload");
         const { uploadURL: audioUploadURL, objectPath: audioPath } = await audioUploadResponse.json();
 
-        const audioFileUploadResponse = await fetch(audioUploadURL, {
-          method: "PUT",
-          body: audioFile,
-          headers: {
-            "Content-Type": audioFile.type,
-          },
-        });
+        const audioController = new AbortController();
+        const audioTimeoutId = setTimeout(() => audioController.abort(), 120000);
+        
+        try {
+          const audioFileUploadResponse = await fetch(audioUploadURL, {
+            method: "PUT",
+            body: audioFile,
+            headers: {
+              "Content-Type": audioFile.type,
+            },
+            signal: audioController.signal,
+          });
+          clearTimeout(audioTimeoutId);
 
-        if (!audioFileUploadResponse.ok) {
-          throw new Error("Failed to upload audio file to storage");
+          if (!audioFileUploadResponse.ok) {
+            console.error("Audio upload failed:", audioFileUploadResponse.status);
+            throw new Error("Failed to upload audio file to storage");
+          }
+          console.log("Audio file uploaded successfully");
+        } catch (error: any) {
+          clearTimeout(audioTimeoutId);
+          if (error.name === 'AbortError') {
+            throw new Error("Audio upload timed out - file may be too large");
+          }
+          throw error;
         }
 
         audioObjectPath = audioPath;
@@ -120,6 +155,7 @@ export default function Home() {
       }
 
       // Create song record using the permanent object paths
+      console.log("Creating song record...");
       const fileType = file.type === "application/pdf" ? "pdf" : "docx";
       const createResponse = await apiRequest("POST", "/api/songs", {
         title,
@@ -134,9 +170,11 @@ export default function Home() {
       
       if (!createResponse.ok) {
         const errorData = await createResponse.json();
+        console.error("Song creation failed:", errorData);
         throw new Error(errorData.error || "Failed to create song record");
       }
       
+      console.log("Song created successfully");
       return createResponse.json();
     },
     onSuccess: (newSong: Song) => {
