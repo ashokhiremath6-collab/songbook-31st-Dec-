@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SoundTouch } from "soundtouch-ts";
-import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack, Upload, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,10 @@ interface PitchShiftedAudioProps {
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
   onAudioGainChange?: (gain: number) => void;
+  onReplaceAudio?: () => void;
+  onRemoveAudio?: () => void;
+  isUploadingAudio?: boolean;
+  isRemovingAudio?: boolean;
 }
 
 function audioBufferToMp3(buffer: AudioBuffer): Blob {
@@ -113,6 +117,10 @@ export default function PitchShiftedAudio({
   onPause,
   onTransposeChange,
   onAudioGainChange,
+  onReplaceAudio,
+  onRemoveAudio,
+  isUploadingAudio,
+  isRemovingAudio,
 }: PitchShiftedAudioProps) {
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
@@ -1231,6 +1239,38 @@ export default function PitchShiftedAudio({
           <span className="text-xs text-muted-foreground flex-shrink-0">
             {isExporting ? "Exporting..." : `Processing... ${processingProgress}%`}
           </span>
+        )}
+
+        {(onReplaceAudio || onRemoveAudio) && (
+          <>
+            <div className="h-6 w-px bg-border" />
+            <div className="flex items-center gap-1 flex-shrink-0">
+              {onReplaceAudio && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={onReplaceAudio}
+                  disabled={isUploadingAudio || isRemovingAudio}
+                  title="Replace backing track"
+                  data-testid="button-replace-backing-track"
+                >
+                  {isUploadingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                </Button>
+              )}
+              {onRemoveAudio && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={onRemoveAudio}
+                  disabled={isRemovingAudio || isUploadingAudio}
+                  title="Remove backing track"
+                  data-testid="button-remove-backing-track"
+                >
+                  {isRemovingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                </Button>
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>

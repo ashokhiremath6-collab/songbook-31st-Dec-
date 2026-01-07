@@ -802,7 +802,15 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       <div className="flex flex-col h-full">
         {/* Audio player with pitch shifting - shown at top if backing track exists */}
         {song.audioFileUrl ? (
-          <div className="relative">
+          <>
+            <input
+              type="file"
+              ref={audioInputRef}
+              onChange={handleAudioFileSelect}
+              accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/ogg,.mp3,.wav,.m4a,.ogg"
+              className="hidden"
+              data-testid="input-replace-backing-track"
+            />
             <PitchShiftedAudio
               src={song.audioFileUrl}
               transpose={transpose}
@@ -813,38 +821,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               onAudioGainChange={handleAudioGainChange}
               songId={song.id}
               songTitle={song.title}
+              onReplaceAudio={() => audioInputRef.current?.click()}
+              onRemoveAudio={() => removeBackingTrackMutation.mutate()}
+              isUploadingAudio={isUploadingAudio}
+              isRemovingAudio={removeBackingTrackMutation.isPending}
             />
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <input
-                type="file"
-                ref={audioInputRef}
-                onChange={handleAudioFileSelect}
-                accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/ogg,.mp3,.wav,.m4a,.ogg"
-                className="hidden"
-                data-testid="input-replace-backing-track"
-              />
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => audioInputRef.current?.click()}
-                disabled={isUploadingAudio || removeBackingTrackMutation.isPending}
-                title="Replace backing track"
-                data-testid="button-replace-backing-track"
-              >
-                {isUploadingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => removeBackingTrackMutation.mutate()}
-                disabled={removeBackingTrackMutation.isPending}
-                title="Remove backing track"
-                data-testid="button-remove-backing-track"
-              >
-                {removeBackingTrackMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              </Button>
-            </div>
-          </div>
+          </>
         ) : (
           <div className="px-4 py-3 border-b border-border bg-muted/30">
             <input
@@ -1293,7 +1275,15 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     <div className="flex flex-col h-full">
       {/* Audio player with pitch shifting - shown at top if backing track exists */}
       {song.audioFileUrl ? (
-        <div className="relative">
+        <>
+          <input
+            type="file"
+            ref={audioInputRef}
+            onChange={handleAudioFileSelect}
+            accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/ogg,.mp3,.wav,.m4a,.ogg"
+            className="hidden"
+            data-testid="input-replace-backing-track-pdf"
+          />
           <PitchShiftedAudio
             src={song.audioFileUrl}
             transpose={transpose}
@@ -1304,38 +1294,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             onAudioGainChange={handleAudioGainChange}
             songId={song.id}
             songTitle={song.title}
+            onReplaceAudio={() => audioInputRef.current?.click()}
+            onRemoveAudio={() => removeBackingTrackMutation.mutate()}
+            isUploadingAudio={isUploadingAudio}
+            isRemovingAudio={removeBackingTrackMutation.isPending}
           />
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            <input
-              type="file"
-              ref={audioInputRef}
-              onChange={handleAudioFileSelect}
-              accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/ogg,.mp3,.wav,.m4a,.ogg"
-              className="hidden"
-              data-testid="input-replace-backing-track-pdf"
-            />
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => audioInputRef.current?.click()}
-              disabled={isUploadingAudio || removeBackingTrackMutation.isPending}
-              title="Replace backing track"
-              data-testid="button-replace-backing-track-pdf"
-            >
-              {isUploadingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => removeBackingTrackMutation.mutate()}
-              disabled={removeBackingTrackMutation.isPending}
-              title="Remove backing track"
-              data-testid="button-remove-backing-track-pdf"
-            >
-              {removeBackingTrackMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-            </Button>
-          </div>
-        </div>
+        </>
       ) : (
         <div className="px-4 py-3 border-b border-border bg-muted/30">
           <input
