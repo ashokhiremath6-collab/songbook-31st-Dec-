@@ -351,6 +351,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Remove audio from a song (delete backing track)
+  app.delete("/api/songs/:id/audio", async (req, res) => {
+    try {
+      const song = await storage.removeAudio(req.params.id);
+      if (!song) {
+        return res.status(404).json({ error: "Song not found" });
+      }
+      res.json(song);
+    } catch (error) {
+      console.error("Error removing audio:", error);
+      res.status(500).json({ error: "Failed to remove audio" });
+    }
+  });
+
   // Update text content for a song
   app.post("/api/songs/:id/text-content", async (req, res) => {
     try {

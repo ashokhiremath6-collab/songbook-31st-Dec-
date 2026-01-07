@@ -17,6 +17,7 @@ export interface IStorage {
   updateTextContent(id: string, textContent: string): Promise<Song | undefined>;
   updateAudioGain(id: string, audioGain: number): Promise<Song | undefined>;
   replaceAudio(id: string, audioFileUrl: string, audioFileName: string, audioFileType: string): Promise<Song | undefined>;
+  removeAudio(id: string): Promise<Song | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -157,6 +158,22 @@ export class MemStorage implements IStorage {
     this.songs.set(id, updatedSong);
     return updatedSong;
   }
+
+  async removeAudio(id: string): Promise<Song | undefined> {
+    const song = this.songs.get(id);
+    if (!song) return undefined;
+    
+    const updatedSong = { 
+      ...song, 
+      audioFileUrl: null, 
+      audioFileName: null, 
+      audioFileType: null,
+      transpose: 0,
+      audioGain: 1.3
+    };
+    this.songs.set(id, updatedSong);
+    return updatedSong;
+  }
 }
 
 export class DbStorage implements IStorage {
@@ -279,6 +296,21 @@ export class DbStorage implements IStorage {
         audioFileName, 
         audioFileType,
         transpose: 0 
+      })
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async removeAudio(id: string): Promise<Song | undefined> {
+    const result = await db
+      .update(songs)
+      .set({ 
+        audioFileUrl: null, 
+        audioFileName: null, 
+        audioFileType: null,
+        transpose: 0,
+        audioGain: 1.3
       })
       .where(eq(songs.id, id))
       .returning();
