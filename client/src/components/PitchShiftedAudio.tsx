@@ -442,6 +442,24 @@ export default function PitchShiftedAudio({
             arrayBuffer,
             (buffer) => {
               console.log("[Audio] Decoded successfully:", buffer.duration, "sec,", buffer.sampleRate, "Hz,", buffer.numberOfChannels, "ch");
+              
+              // Analyze peak level of decoded audio
+              let peakLevel = 0;
+              for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+                const channelData = buffer.getChannelData(ch);
+                for (let i = 0; i < channelData.length; i++) {
+                  const abs = Math.abs(channelData[i]);
+                  if (abs > peakLevel) peakLevel = abs;
+                }
+              }
+              const peakDb = 20 * Math.log10(peakLevel);
+              console.log("[Audio] Peak level:", peakLevel.toFixed(4), `(${peakDb.toFixed(1)} dBFS)`);
+              if (peakLevel > 1.0) {
+                console.warn("[Audio] WARNING: Audio has samples above 1.0! This will cause distortion.");
+              } else if (peakLevel > 0.95) {
+                console.warn("[Audio] Audio is very hot (>-0.5dB). May distort with any gain boost.");
+              }
+              
               resolve(buffer);
             },
             (err) => {
@@ -964,8 +982,9 @@ export default function PitchShiftedAudio({
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const newMuted = !prev;
+      const gainBoost = audioGain ?? 1.0;
       if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = newMuted ? 0 : volume;
+        gainNodeRef.current.gain.value = newMuted ? 0 : volume * gainBoost;
       }
       // iOS HTML5 Audio fallback
       if (html5AudioRef.current) {
@@ -973,7 +992,7 @@ export default function PitchShiftedAudio({
       }
       return newMuted;
     });
-  }, [volume]);
+  }, [volume, audioGain]);
 
   const adjustTranspose = useCallback(
     (delta: number) => {
@@ -987,7 +1006,7 @@ export default function PitchShiftedAudio({
   
   const adjustGain = useCallback(
     (delta: number) => {
-      const newGain = Math.max(0.5, Math.min(1.5, currentGain + delta));
+      const newGain = Math.max(0.1, Math.min(1.5, currentGain + delta));
       const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
       onAudioGainChange?.(roundedGain);
     },
