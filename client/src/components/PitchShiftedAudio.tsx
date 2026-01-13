@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SoundTouch } from "soundtouch-ts";
-import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack, Upload, Trash2 } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack, Upload, Trash2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -155,6 +155,7 @@ export default function PitchShiftedAudio({
   const isSeekingRef = useRef(false); // Prevent progress updates while seeking
   const isManualStopRef = useRef(false); // Track if playback was manually stopped (pause)
   const currentTimeRef = useRef(0); // Track current time in a ref for reliable pause position
+  const clippingHysteresisRef = useRef<number>(0); // Counter for clipping hysteresis
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -522,6 +523,27 @@ export default function PitchShiftedAudio({
       currentTimeRef.current = newTime; // Update ref for reliable pause position
       setCurrentTime(newTime);
 
+      // Check compressor reduction for clipping detection
+      // reduction is negative dB value - more negative means more compression
+      if (compressorNodeRef.current) {
+        const reduction = compressorNodeRef.current.reduction;
+        const isCurrentlyClipping = reduction < -1; // More than 1dB of compression
+        
+        // Hysteresis: require 10 consecutive frames (~166ms at 60fps) to change state
+        if (isCurrentlyClipping) {
+          clippingHysteresisRef.current = Math.min(clippingHysteresisRef.current + 1, 15);
+        } else {
+          clippingHysteresisRef.current = Math.max(clippingHysteresisRef.current - 1, 0);
+        }
+        
+        // Update state only at thresholds to avoid flickering
+        if (clippingHysteresisRef.current >= 10) {
+          setIsClipping(true);
+        } else if (clippingHysteresisRef.current <= 2) {
+          setIsClipping(false);
+        }
+      }
+
       if (elapsed < bufferDuration) {
         animationFrameRef.current = requestAnimationFrame(updateProgress);
       } else {
@@ -530,6 +552,8 @@ export default function PitchShiftedAudio({
         setIsPlaying(false);
         setCurrentTime(0);
         pauseOffsetRef.current = 0;
+        setIsClipping(false);
+        clippingHysteresisRef.current = 0;
         onPause?.();
       }
     }
@@ -854,6 +878,8 @@ export default function PitchShiftedAudio({
     isPlayingRef.current = false;
     if (!forSeeking) {
       setIsPlaying(false);
+      setIsClipping(false);
+      clippingHysteresisRef.current = 0;
       onPause?.();
     }
   }, [onPause]);
@@ -1231,6 +1257,18 @@ export default function PitchShiftedAudio({
           >
             <span className="text-sm font-medium">+</span>
           </Button>
+
+          {isClipping && (
+            <Badge
+              variant="destructive"
+              className="px-2 flex items-center gap-1 animate-pulse"
+              data-testid="badge-clipping"
+              title="Audio is too loud - reduce gain to prevent distortion"
+            >
+              <AlertTriangle className="h-3 w-3" />
+              <span className="text-xs">Clip</span>
+            </Badge>
+          )}
         </div>
 
         {transpose !== 0 && !isProcessing && !isExporting && (
