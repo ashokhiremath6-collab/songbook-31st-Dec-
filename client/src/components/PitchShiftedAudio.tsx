@@ -327,18 +327,16 @@ export default function PitchShiftedAudio({
         if (abs > peak) peak = abs;
       }
       
-      // Only normalize if peak is too low (below 0.5) or too high (above 0.95)
-      // Target level is 0.9 to leave headroom for the external gain control
-      const targetPeak = 0.9;
+      // Only normalize if peak is too high (above 0.95) - prevent clipping
+      // Do NOT boost quiet audio to preserve original dynamics
+      const targetPeak = 0.85; // Leave headroom for gain control
       if (peak > 0.001) { // Avoid division by near-zero
         let normalizationGain = 1.0;
-        if (peak < 0.5) {
-          // Audio is too quiet after pitch shift, boost it
-          normalizationGain = Math.min(targetPeak / peak, 2.0); // Cap boost at 2x
-        } else if (peak > 0.95) {
-          // Audio is too hot, reduce to prevent clipping
+        if (peak > 0.95) {
+          // Audio is too hot after pitch shift, reduce to prevent clipping
           normalizationGain = targetPeak / peak;
         }
+        // Removed: boosting quiet audio - this was causing distortion issues
         
         if (normalizationGain !== 1.0) {
           for (let i = 0; i < finalBuffer.length; i++) {
@@ -757,12 +755,12 @@ export default function PitchShiftedAudio({
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
           
-          // Create compressor to prevent clipping
+          // Create compressor as a safety limiter - only catches peaks that would clip
           compressorNodeRef.current = ctx.createDynamicsCompressor();
-          compressorNodeRef.current.threshold.value = -3; // Start compressing at -3dB
-          compressorNodeRef.current.ratio.value = 6; // 6:1 compression ratio
-          compressorNodeRef.current.attack.value = 0.003; // Fast attack
-          compressorNodeRef.current.release.value = 0.25; // Moderate release
+          compressorNodeRef.current.threshold.value = -1; // Only compress signals near 0dBFS
+          compressorNodeRef.current.ratio.value = 20; // Heavy limiting ratio for true clipping prevention
+          compressorNodeRef.current.attack.value = 0.001; // Very fast attack to catch transients
+          compressorNodeRef.current.release.value = 0.1; // Quick release to minimize artifacts
           compressorNodeRef.current.knee.value = 0; // Hard knee for limiting behavior
           
           // Chain: gain -> compressor -> destination
