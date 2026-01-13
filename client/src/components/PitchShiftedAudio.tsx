@@ -443,7 +443,7 @@ export default function PitchShiftedAudio({
             (buffer) => {
               console.log("[Audio] Decoded successfully:", buffer.duration, "sec,", buffer.sampleRate, "Hz,", buffer.numberOfChannels, "ch");
               
-              // Analyze peak level of decoded audio
+              // Analyze peak level and normalize if needed
               let peakLevel = 0;
               for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
                 const channelData = buffer.getChannelData(ch);
@@ -454,10 +454,19 @@ export default function PitchShiftedAudio({
               }
               const peakDb = 20 * Math.log10(peakLevel);
               console.log("[Audio] Peak level:", peakLevel.toFixed(4), `(${peakDb.toFixed(1)} dBFS)`);
-              if (peakLevel > 1.0) {
-                console.warn("[Audio] WARNING: Audio has samples above 1.0! This will cause distortion.");
-              } else if (peakLevel > 0.95) {
-                console.warn("[Audio] Audio is very hot (>-0.5dB). May distort with any gain boost.");
+              
+              // Normalize audio if peak exceeds 0.95 to prevent clipping
+              if (peakLevel > 0.95) {
+                const normalizeGain = 0.9 / peakLevel; // Target 0.9 to leave headroom
+                console.log("[Audio] Normalizing audio by factor:", normalizeGain.toFixed(4));
+                for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+                  const channelData = buffer.getChannelData(ch);
+                  for (let i = 0; i < channelData.length; i++) {
+                    channelData[i] = channelData[i] * normalizeGain;
+                  }
+                }
+                const newPeakDb = 20 * Math.log10(0.9);
+                console.log("[Audio] Normalized to peak:", "0.9000", `(${newPeakDb.toFixed(1)} dBFS)`);
               }
               
               resolve(buffer);
@@ -1247,7 +1256,7 @@ export default function PitchShiftedAudio({
             size="icon"
             variant="outline"
             onClick={() => adjustGain(-0.1)}
-            disabled={currentGain <= 0.5 || isProcessing}
+            disabled={currentGain <= 0.1 || isProcessing}
             data-testid="button-gain-down"
             title="Decrease gain"
             className="h-8 w-8"
