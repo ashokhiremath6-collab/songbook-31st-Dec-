@@ -38,7 +38,7 @@ export const songs = pgTable("songs", {
   displayPreferences: jsonb("display_preferences").$type<DisplayPreferences>().default({}), // per-device settings
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)
   textContent: text("text_content").default(sql`null`), // editable text content for DOCX files
-  audioGain: real("audio_gain").notNull().default(1.3), // per-song audio gain (0.5-2.0, default 1.3)
+  audioGain: real("audio_gain").notNull().default(1.0), // per-song audio gain (0.5-1.5, default 1.0)
 });
 
 export const insertSongSchema = createInsertSchema(songs).omit({

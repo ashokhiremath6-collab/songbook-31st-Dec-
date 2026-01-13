@@ -137,7 +137,9 @@ export default function PitchShiftedAudio({
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
+  const compressorNodeRef = useRef<DynamicsCompressorNode | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
+  const [isClipping, setIsClipping] = useState(false);
   const processedBufferCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
   const startTimeRef = useRef<number>(0);
   const pauseOffsetRef = useRef<number>(0);
@@ -730,10 +732,21 @@ export default function PitchShiftedAudio({
 
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
-          gainNodeRef.current.connect(ctx.destination);
+          
+          // Create compressor to prevent clipping
+          compressorNodeRef.current = ctx.createDynamicsCompressor();
+          compressorNodeRef.current.threshold.value = -3; // Start compressing at -3dB
+          compressorNodeRef.current.ratio.value = 6; // 6:1 compression ratio
+          compressorNodeRef.current.attack.value = 0.003; // Fast attack
+          compressorNodeRef.current.release.value = 0.25; // Moderate release
+          compressorNodeRef.current.knee.value = 0; // Hard knee for limiting behavior
+          
+          // Chain: gain -> compressor -> destination
+          gainNodeRef.current.connect(compressorNodeRef.current);
+          compressorNodeRef.current.connect(ctx.destination);
         }
-        // Apply per-song gain boost (default 1.3x) to avoid distortion on louder tracks
-        const gainBoost = audioGain ?? 1.3;
+        // Apply per-song gain (default 1.0x to avoid distortion)
+        const gainBoost = audioGain ?? 1.0;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
@@ -796,7 +809,7 @@ export default function PitchShiftedAudio({
   // Update gain node in real-time when audioGain changes during playback
   useEffect(() => {
     if (gainNodeRef.current && isPlaying) {
-      const gainBoost = audioGain ?? 1.3;
+      const gainBoost = audioGain ?? 1.0;
       const finalGain = isMuted ? 0 : volume * gainBoost;
       gainNodeRef.current.gain.value = finalGain;
       console.log("[Audio] Gain updated to:", finalGain);
@@ -946,11 +959,11 @@ export default function PitchShiftedAudio({
     [transpose, onTransposeChange]
   );
 
-  const currentGain = audioGain ?? 1.3;
+  const currentGain = audioGain ?? 1.0;
   
   const adjustGain = useCallback(
     (delta: number) => {
-      const newGain = Math.max(0.5, Math.min(2.0, currentGain + delta));
+      const newGain = Math.max(0.5, Math.min(1.5, currentGain + delta));
       const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
       onAudioGainChange?.(roundedGain);
     },
@@ -1191,7 +1204,7 @@ export default function PitchShiftedAudio({
             size="icon"
             variant="outline"
             onClick={() => adjustGain(-0.1)}
-            disabled={currentGain <= 0.5}
+            disabled={currentGain <= 0.5 || isProcessing}
             data-testid="button-gain-down"
             title="Decrease gain"
             className="h-8 w-8"
@@ -1200,7 +1213,7 @@ export default function PitchShiftedAudio({
           </Button>
 
           <Badge
-            variant={currentGain === 1.3 ? "secondary" : "default"}
+            variant={currentGain === 1.0 ? "secondary" : "default"}
             className="px-2 min-w-[2.5rem] justify-center"
             data-testid="badge-gain"
           >
@@ -1211,7 +1224,7 @@ export default function PitchShiftedAudio({
             size="icon"
             variant="outline"
             onClick={() => adjustGain(0.1)}
-            disabled={currentGain >= 2.0}
+            disabled={currentGain >= 1.5 || isProcessing}
             data-testid="button-gain-up"
             title="Increase gain"
             className="h-8 w-8"
