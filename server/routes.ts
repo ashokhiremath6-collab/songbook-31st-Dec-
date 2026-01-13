@@ -286,7 +286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/songs/:id/audio-gain", async (req, res) => {
     try {
       const audioGainSchema = z.object({
-        audioGain: z.number().min(0.5).max(2.0),
+        audioGain: z.number().min(0.1).max(2.0),
       });
       const { audioGain } = audioGainSchema.parse(req.body);
       
