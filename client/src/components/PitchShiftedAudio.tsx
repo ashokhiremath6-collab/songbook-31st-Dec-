@@ -743,9 +743,11 @@ export default function PitchShiftedAudio({
           gainNodeRef.current.connect(analyserNodeRef.current);
           analyserNodeRef.current.connect(ctx.destination);
         }
-        // Apply per-song gain (default 1.0x to avoid distortion)
+        // Apply per-song gain (default 1.0x)
+        // Apply -6dB headroom reduction (0.5x) to prevent aux output clipping on external equipment
         const gainBoost = audioGain ?? 1.0;
-        const finalGain = isMuted ? 0 : volume * gainBoost;
+        const headroomReduction = 0.5; // -6dB to leave headroom for external equipment
+        const finalGain = isMuted ? 0 : volume * gainBoost * headroomReduction;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
 
@@ -838,7 +840,8 @@ export default function PitchShiftedAudio({
   useEffect(() => {
     if (gainNodeRef.current && isPlaying) {
       const gainBoost = audioGain ?? 1.0;
-      const finalGain = isMuted ? 0 : volume * gainBoost;
+      const headroomReduction = 0.5; // -6dB to leave headroom for external equipment
+      const finalGain = isMuted ? 0 : volume * gainBoost * headroomReduction;
       gainNodeRef.current.gain.value = finalGain;
       console.log("[Audio] Gain updated to:", finalGain);
     }
@@ -975,8 +978,9 @@ export default function PitchShiftedAudio({
     setIsMuted((prev) => {
       const newMuted = !prev;
       const gainBoost = audioGain ?? 1.0;
+      const headroomReduction = 0.5; // -6dB to leave headroom for external equipment
       if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = newMuted ? 0 : volume * gainBoost;
+        gainNodeRef.current.gain.value = newMuted ? 0 : volume * gainBoost * headroomReduction;
       }
       // iOS HTML5 Audio fallback
       if (html5AudioRef.current) {
