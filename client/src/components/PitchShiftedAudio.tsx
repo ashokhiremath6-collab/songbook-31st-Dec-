@@ -137,8 +137,6 @@ export default function PitchShiftedAudio({
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
-  const analyserNodeRef = useRef<AnalyserNode | null>(null);
-  const peakMonitorRef = useRef<number | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
   const processedBufferCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
   const startTimeRef = useRef<number>(0);
@@ -326,16 +324,18 @@ export default function PitchShiftedAudio({
         if (abs > peak) peak = abs;
       }
       
-      // Only normalize if peak is too high (above 0.95) - prevent clipping
-      // Do NOT boost quiet audio to preserve original dynamics
-      const targetPeak = 0.7; // Leave headroom for gain control and external equipment
+      // Only normalize if peak is too low (below 0.5) or too high (above 0.95)
+      // Target level is 0.9 to leave headroom for the external gain control
+      const targetPeak = 0.9;
       if (peak > 0.001) { // Avoid division by near-zero
         let normalizationGain = 1.0;
-        if (peak > 0.95) {
-          // Audio is too hot after pitch shift, reduce to prevent clipping
+        if (peak < 0.5) {
+          // Audio is too quiet after pitch shift, boost it
+          normalizationGain = Math.min(targetPeak / peak, 2.0); // Cap boost at 2x
+        } else if (peak > 0.95) {
+          // Audio is too hot, reduce to prevent clipping
           normalizationGain = targetPeak / peak;
         }
-        // Removed: boosting quiet audio - this was causing distortion issues
         
         if (normalizationGain !== 1.0) {
           for (let i = 0; i < finalBuffer.length; i++) {
@@ -441,10 +441,6 @@ export default function PitchShiftedAudio({
             arrayBuffer,
             (buffer) => {
               console.log("[Audio] Decoded successfully:", buffer.duration, "sec,", buffer.sampleRate, "Hz,", buffer.numberOfChannels, "ch");
-              
-              // Skip normalization for now - just use original decoded buffer
-              // This avoids any potential issues from buffer manipulation
-              console.log("[Audio] Using original decoded buffer (no normalization)");
               resolve(buffer);
             },
             (err) => {
@@ -694,10 +690,7 @@ export default function PitchShiftedAudio({
   const startPlayback = useCallback(
     async (offset: number = 0) => {
       // Use iOS HTML5 fallback for reliable playback on iOS
-      // Also use HTML5 Audio on desktop when transpose is 0 to bypass Web Audio API
-      // This helps avoid potential distortion issues with Web Audio API on external equipment
-      if (isIOSDevice.current || transpose === 0) {
-        console.log("[Audio] Using HTML5 Audio path (transpose:", transpose, ")");
+      if (isIOSDevice.current) {
         return startPlaybackIOS(offset);
       }
 
@@ -737,52 +730,15 @@ export default function PitchShiftedAudio({
 
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
-          
-          // Create analyser node for real-time peak monitoring
-          analyserNodeRef.current = ctx.createAnalyser();
-          analyserNodeRef.current.fftSize = 2048;
-          
-          // Chain: gain -> analyser -> destination
-          gainNodeRef.current.connect(analyserNodeRef.current);
-          analyserNodeRef.current.connect(ctx.destination);
+          gainNodeRef.current.connect(ctx.destination);
         }
-        // Apply per-song gain (default 1.0x)
-        const gainBoost = audioGain ?? 1.0;
+        // Apply per-song gain boost (default 1.3x) to avoid distortion on louder tracks
+        const gainBoost = audioGain ?? 1.3;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
 
         source.connect(gainNodeRef.current);
-        
-        // Start real-time peak monitoring for diagnostics
-        if (peakMonitorRef.current) {
-          clearInterval(peakMonitorRef.current);
-        }
-        const analyser = analyserNodeRef.current;
-        if (analyser) {
-          const dataArray = new Float32Array(analyser.fftSize);
-          let maxPeakSeen = 0;
-          let clipCount = 0;
-          peakMonitorRef.current = window.setInterval(() => {
-            analyser.getFloatTimeDomainData(dataArray);
-            let peak = 0;
-            for (let i = 0; i < dataArray.length; i++) {
-              const abs = Math.abs(dataArray[i]);
-              if (abs > peak) peak = abs;
-            }
-            if (peak > maxPeakSeen) {
-              maxPeakSeen = peak;
-              const peakDb = 20 * Math.log10(peak);
-              console.log("[AudioDiag] New max peak:", peak.toFixed(4), `(${peakDb.toFixed(1)} dBFS)`);
-            }
-            if (peak >= 0.99) {
-              clipCount++;
-              if (clipCount <= 5) {
-                console.warn("[AudioDiag] CLIPPING DETECTED! Peak:", peak.toFixed(4));
-              }
-            }
-          }, 100);
-        }
 
         source.onended = () => {
           console.log("[Audio] onended fired, isSeekingRef:", isSeekingRef.current, "isManualStopRef:", isManualStopRef.current);
@@ -840,7 +796,7 @@ export default function PitchShiftedAudio({
   // Update gain node in real-time when audioGain changes during playback
   useEffect(() => {
     if (gainNodeRef.current && isPlaying) {
-      const gainBoost = audioGain ?? 1.0;
+      const gainBoost = audioGain ?? 1.3;
       const finalGain = isMuted ? 0 : volume * gainBoost;
       gainNodeRef.current.gain.value = finalGain;
       console.log("[Audio] Gain updated to:", finalGain);
@@ -850,12 +806,6 @@ export default function PitchShiftedAudio({
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
     isManualStopRef.current = true;
-    
-    // Stop peak monitoring
-    if (peakMonitorRef.current) {
-      clearInterval(peakMonitorRef.current);
-      peakMonitorRef.current = null;
-    }
     
     // Use currentTimeRef for reliable pause position (updated by animation frame)
     // This is more reliable than recalculating from audio context timing
@@ -977,9 +927,8 @@ export default function PitchShiftedAudio({
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const newMuted = !prev;
-      const gainBoost = audioGain ?? 1.0;
       if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = newMuted ? 0 : volume * gainBoost;
+        gainNodeRef.current.gain.value = newMuted ? 0 : volume;
       }
       // iOS HTML5 Audio fallback
       if (html5AudioRef.current) {
@@ -987,7 +936,7 @@ export default function PitchShiftedAudio({
       }
       return newMuted;
     });
-  }, [volume, audioGain]);
+  }, [volume]);
 
   const adjustTranspose = useCallback(
     (delta: number) => {
@@ -997,11 +946,11 @@ export default function PitchShiftedAudio({
     [transpose, onTransposeChange]
   );
 
-  const currentGain = audioGain ?? 1.0;
+  const currentGain = audioGain ?? 1.3;
   
   const adjustGain = useCallback(
     (delta: number) => {
-      const newGain = Math.max(0.05, Math.min(1.5, currentGain + delta));
+      const newGain = Math.max(0.5, Math.min(2.0, currentGain + delta));
       const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
       onAudioGainChange?.(roundedGain);
     },
@@ -1242,7 +1191,7 @@ export default function PitchShiftedAudio({
             size="icon"
             variant="outline"
             onClick={() => adjustGain(-0.1)}
-            disabled={currentGain <= 0.1 || isProcessing}
+            disabled={currentGain <= 0.5}
             data-testid="button-gain-down"
             title="Decrease gain"
             className="h-8 w-8"
@@ -1251,7 +1200,7 @@ export default function PitchShiftedAudio({
           </Button>
 
           <Badge
-            variant={currentGain === 1.0 ? "secondary" : "default"}
+            variant={currentGain === 1.3 ? "secondary" : "default"}
             className="px-2 min-w-[2.5rem] justify-center"
             data-testid="badge-gain"
           >
@@ -1262,14 +1211,13 @@ export default function PitchShiftedAudio({
             size="icon"
             variant="outline"
             onClick={() => adjustGain(0.1)}
-            disabled={currentGain >= 1.5 || isProcessing}
+            disabled={currentGain >= 2.0}
             data-testid="button-gain-up"
             title="Increase gain"
             className="h-8 w-8"
           >
             <span className="text-sm font-medium">+</span>
           </Button>
-
         </div>
 
         {transpose !== 0 && !isProcessing && !isExporting && (
