@@ -316,31 +316,19 @@ export default function PitchShiftedAudio({
         offset += chunk.length;
       }
 
-      // Apply peak normalization - find the peak and normalize to 0.9 to preserve headroom
-      // This prevents distortion while maintaining consistent volume levels
+      // Only reduce levels if peak is too high (above 0.9) to prevent clipping
+      // Do NOT boost quiet audio - preserve original dynamics
       let peak = 0;
       for (let i = 0; i < finalBuffer.length; i++) {
         const abs = Math.abs(finalBuffer[i]);
         if (abs > peak) peak = abs;
       }
       
-      // Only normalize if peak is too low (below 0.5) or too high (above 0.95)
-      // Target level is 0.9 to leave headroom for the external gain control
-      const targetPeak = 0.9;
-      if (peak > 0.001) { // Avoid division by near-zero
-        let normalizationGain = 1.0;
-        if (peak < 0.5) {
-          // Audio is too quiet after pitch shift, boost it
-          normalizationGain = Math.min(targetPeak / peak, 2.0); // Cap boost at 2x
-        } else if (peak > 0.95) {
-          // Audio is too hot, reduce to prevent clipping
-          normalizationGain = targetPeak / peak;
-        }
-        
-        if (normalizationGain !== 1.0) {
-          for (let i = 0; i < finalBuffer.length; i++) {
-            finalBuffer[i] = finalBuffer[i] * normalizationGain;
-          }
+      if (peak > 0.9) {
+        // Audio is too hot, reduce to prevent clipping (target 0.85 for headroom)
+        const normalizationGain = 0.85 / peak;
+        for (let i = 0; i < finalBuffer.length; i++) {
+          finalBuffer[i] = finalBuffer[i] * normalizationGain;
         }
       }
 
@@ -732,8 +720,8 @@ export default function PitchShiftedAudio({
           gainNodeRef.current = ctx.createGain();
           gainNodeRef.current.connect(ctx.destination);
         }
-        // Apply per-song gain boost (default 1.3x) to avoid distortion on louder tracks
-        const gainBoost = audioGain ?? 1.3;
+        // Apply per-song gain (default 1.0x - no boost to prevent clipping)
+        const gainBoost = audioGain ?? 1.0;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
@@ -796,7 +784,7 @@ export default function PitchShiftedAudio({
   // Update gain node in real-time when audioGain changes during playback
   useEffect(() => {
     if (gainNodeRef.current && isPlaying) {
-      const gainBoost = audioGain ?? 1.3;
+      const gainBoost = audioGain ?? 1.0;
       const finalGain = isMuted ? 0 : volume * gainBoost;
       gainNodeRef.current.gain.value = finalGain;
       console.log("[Audio] Gain updated to:", finalGain);
@@ -946,7 +934,7 @@ export default function PitchShiftedAudio({
     [transpose, onTransposeChange]
   );
 
-  const currentGain = audioGain ?? 1.3;
+  const currentGain = audioGain ?? 1.0;
   
   const adjustGain = useCallback(
     (delta: number) => {
@@ -1200,7 +1188,7 @@ export default function PitchShiftedAudio({
           </Button>
 
           <Badge
-            variant={currentGain === 1.3 ? "secondary" : "default"}
+            variant={currentGain === 1.0 ? "secondary" : "default"}
             className="px-2 min-w-[2.5rem] justify-center"
             data-testid="badge-gain"
           >
