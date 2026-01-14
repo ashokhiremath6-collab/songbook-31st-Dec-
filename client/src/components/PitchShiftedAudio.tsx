@@ -137,6 +137,7 @@ export default function PitchShiftedAudio({
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
+  const limiterNodeRef = useRef<DynamicsCompressorNode | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
   const processedBufferCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
   const startTimeRef = useRef<number>(0);
@@ -718,13 +719,24 @@ export default function PitchShiftedAudio({
 
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
-          gainNodeRef.current.connect(ctx.destination);
+          
+          // Add a limiter (compressor configured as brick-wall limiter) to prevent clipping
+          limiterNodeRef.current = ctx.createDynamicsCompressor();
+          limiterNodeRef.current.threshold.value = -1; // Start limiting at -1 dB (just below 0 dBFS)
+          limiterNodeRef.current.knee.value = 0; // Hard knee for brick-wall limiting
+          limiterNodeRef.current.ratio.value = 20; // High ratio for limiting
+          limiterNodeRef.current.attack.value = 0.001; // Fast attack to catch peaks
+          limiterNodeRef.current.release.value = 0.1; // Quick release
+          
+          // Chain: gain -> limiter -> destination
+          gainNodeRef.current.connect(limiterNodeRef.current);
+          limiterNodeRef.current.connect(ctx.destination);
         }
-        // Apply per-song gain (default 1.0x - no boost to prevent clipping)
+        // Apply per-song gain (default 1.0x - limiter will prevent clipping)
         const gainBoost = audioGain ?? 1.0;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
-        console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
+        console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "(limiter active)");
 
         source.connect(gainNodeRef.current);
 
