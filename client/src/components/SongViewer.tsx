@@ -211,7 +211,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
   const [lineSpacing, setLineSpacing] = useState<number>(initialSettings.lineSpacing);
   const [transpose, setTranspose] = useState<number>(song.transpose || 0);
-  const [audioGain, setAudioGain] = useState<number>(song.audioGain ?? 1.0);
+  const [audioGain, setAudioGain] = useState<number>(song.audioGain ?? 1.3);
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
