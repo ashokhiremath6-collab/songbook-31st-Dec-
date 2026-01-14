@@ -694,7 +694,10 @@ export default function PitchShiftedAudio({
   const startPlayback = useCallback(
     async (offset: number = 0) => {
       // Use iOS HTML5 fallback for reliable playback on iOS
-      if (isIOSDevice.current) {
+      // Also use HTML5 Audio on desktop when transpose is 0 to bypass Web Audio API
+      // This helps avoid potential distortion issues with Web Audio API on external equipment
+      if (isIOSDevice.current || transpose === 0) {
+        console.log("[Audio] Using HTML5 Audio path (transpose:", transpose, ")");
         return startPlaybackIOS(offset);
       }
 
