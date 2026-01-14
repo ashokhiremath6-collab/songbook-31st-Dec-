@@ -440,55 +440,10 @@ export default function PitchShiftedAudio({
             (buffer) => {
               console.log("[Audio] Decoded successfully:", buffer.duration, "sec,", buffer.sampleRate, "Hz,", buffer.numberOfChannels, "ch");
               
-              // Analyze peak level and normalize if needed
-              let peakLevel = 0;
-              for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-                const channelData = buffer.getChannelData(ch);
-                for (let i = 0; i < channelData.length; i++) {
-                  const abs = Math.abs(channelData[i]);
-                  if (abs > peakLevel) peakLevel = abs;
-                }
-              }
-              const peakDb = 20 * Math.log10(peakLevel);
-              console.log("[Audio] Peak level:", peakLevel.toFixed(4), `(${peakDb.toFixed(1)} dBFS)`);
-              
-              // Normalize audio if peak exceeds 0.95 to prevent clipping
-              // Create a new buffer to ensure normalization takes effect
-              if (peakLevel > 0.75) {
-                const normalizeGain = 0.7 / peakLevel; // Target 0.7 to leave headroom for external equipment
-                console.log("[Audio] Normalizing audio by factor:", normalizeGain.toFixed(4));
-                
-                // Create a new AudioBuffer with normalized data
-                const normalizedBuffer = new AudioBuffer({
-                  numberOfChannels: buffer.numberOfChannels,
-                  length: buffer.length,
-                  sampleRate: buffer.sampleRate,
-                });
-                
-                for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-                  const srcData = buffer.getChannelData(ch);
-                  const dstData = normalizedBuffer.getChannelData(ch);
-                  for (let i = 0; i < srcData.length; i++) {
-                    dstData[i] = srcData[i] * normalizeGain;
-                  }
-                }
-                
-                // Verify normalization worked
-                let verifyPeak = 0;
-                for (let ch = 0; ch < normalizedBuffer.numberOfChannels; ch++) {
-                  const channelData = normalizedBuffer.getChannelData(ch);
-                  for (let i = 0; i < channelData.length; i++) {
-                    const abs = Math.abs(channelData[i]);
-                    if (abs > verifyPeak) verifyPeak = abs;
-                  }
-                }
-                const newPeakDb = 20 * Math.log10(verifyPeak);
-                console.log("[Audio] Normalized - verified peak:", verifyPeak.toFixed(4), `(${newPeakDb.toFixed(1)} dBFS)`);
-                
-                resolve(normalizedBuffer);
-              } else {
-                resolve(buffer);
-              }
+              // Skip normalization for now - just use original decoded buffer
+              // This avoids any potential issues from buffer manipulation
+              console.log("[Audio] Using original decoded buffer (no normalization)");
+              resolve(buffer);
             },
             (err) => {
               console.error("[Audio] Decode failed:", err);
