@@ -732,8 +732,8 @@ export default function PitchShiftedAudio({
           gainNodeRef.current = ctx.createGain();
           gainNodeRef.current.connect(ctx.destination);
         }
-        // Apply per-song gain boost (default 1.3x) to avoid distortion on louder tracks
-        const gainBoost = audioGain ?? 1.3;
+        // Apply per-song gain (default 1.0 = neutral, no boost/reduction)
+        const gainBoost = audioGain ?? 1.0;
         const finalGain = isMuted ? 0 : volume * gainBoost;
         gainNodeRef.current.gain.value = finalGain;
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
@@ -796,7 +796,7 @@ export default function PitchShiftedAudio({
   // Update gain node in real-time when audioGain changes during playback
   useEffect(() => {
     if (gainNodeRef.current && isPlaying) {
-      const gainBoost = audioGain ?? 1.3;
+      const gainBoost = audioGain ?? 1.0;
       const finalGain = isMuted ? 0 : volume * gainBoost;
       gainNodeRef.current.gain.value = finalGain;
       console.log("[Audio] Gain updated to:", finalGain);
@@ -913,30 +913,33 @@ export default function PitchShiftedAudio({
     (value: number[]) => {
       const newVolume = value[0];
       setVolume(newVolume);
+      const gainBoost = audioGain ?? 1.0;
       if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = isMuted ? 0 : newVolume;
+        gainNodeRef.current.gain.value = isMuted ? 0 : newVolume * gainBoost;
       }
-      // iOS HTML5 Audio fallback
+      // iOS HTML5 Audio fallback - apply gain boost here too
       if (html5AudioRef.current) {
-        html5AudioRef.current.volume = isMuted ? 0 : newVolume;
+        // HTML5 audio volume is 0-1, so we need to clamp
+        html5AudioRef.current.volume = isMuted ? 0 : Math.min(1, newVolume * gainBoost);
       }
     },
-    [isMuted]
+    [isMuted, audioGain]
   );
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const newMuted = !prev;
+      const gainBoost = audioGain ?? 1.0;
       if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = newMuted ? 0 : volume;
+        gainNodeRef.current.gain.value = newMuted ? 0 : volume * gainBoost;
       }
       // iOS HTML5 Audio fallback
       if (html5AudioRef.current) {
-        html5AudioRef.current.volume = newMuted ? 0 : volume;
+        html5AudioRef.current.volume = newMuted ? 0 : Math.min(1, volume * gainBoost);
       }
       return newMuted;
     });
-  }, [volume]);
+  }, [volume, audioGain]);
 
   const adjustTranspose = useCallback(
     (delta: number) => {
@@ -946,11 +949,13 @@ export default function PitchShiftedAudio({
     [transpose, onTransposeChange]
   );
 
-  const currentGain = audioGain ?? 1.3;
+  // Default gain is now 1.0 (neutral) to prevent distortion on loud tracks
+  const currentGain = audioGain ?? 1.0;
   
   const adjustGain = useCallback(
     (delta: number) => {
-      const newGain = Math.max(0.5, Math.min(2.0, currentGain + delta));
+      // Allow gain from 0.3 (for very loud tracks) to 2.0 (for quiet tracks)
+      const newGain = Math.max(0.3, Math.min(2.0, currentGain + delta));
       const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
       onAudioGainChange?.(roundedGain);
     },
@@ -1191,16 +1196,16 @@ export default function PitchShiftedAudio({
             size="icon"
             variant="outline"
             onClick={() => adjustGain(-0.1)}
-            disabled={currentGain <= 0.5}
+            disabled={currentGain <= 0.3}
             data-testid="button-gain-down"
-            title="Decrease gain"
+            title="Decrease gain (reduce distortion)"
             className="h-8 w-8"
           >
             <span className="text-sm font-medium">-</span>
           </Button>
 
           <Badge
-            variant={currentGain === 1.3 ? "secondary" : "default"}
+            variant={currentGain === 1.0 ? "secondary" : "default"}
             className="px-2 min-w-[2.5rem] justify-center"
             data-testid="badge-gain"
           >
