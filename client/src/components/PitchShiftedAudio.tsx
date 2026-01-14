@@ -137,6 +137,8 @@ export default function PitchShiftedAudio({
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
+  const analyserNodeRef = useRef<AnalyserNode | null>(null);
+  const peakMonitorRef = useRef<number | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
   const processedBufferCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
   const startTimeRef = useRef<number>(0);
@@ -732,8 +734,14 @@ export default function PitchShiftedAudio({
 
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
-          // Simple chain: gain -> destination (audio is normalized on load)
-          gainNodeRef.current.connect(ctx.destination);
+          
+          // Create analyser node for real-time peak monitoring
+          analyserNodeRef.current = ctx.createAnalyser();
+          analyserNodeRef.current.fftSize = 2048;
+          
+          // Chain: gain -> analyser -> destination
+          gainNodeRef.current.connect(analyserNodeRef.current);
+          analyserNodeRef.current.connect(ctx.destination);
         }
         // Apply per-song gain (default 1.0x to avoid distortion)
         const gainBoost = audioGain ?? 1.0;
@@ -742,6 +750,36 @@ export default function PitchShiftedAudio({
         console.log("[Audio] Gain set to:", finalGain, "volume:", volume, "boost:", gainBoost, "isIOS:", isIOSDevice.current);
 
         source.connect(gainNodeRef.current);
+        
+        // Start real-time peak monitoring for diagnostics
+        if (peakMonitorRef.current) {
+          clearInterval(peakMonitorRef.current);
+        }
+        const analyser = analyserNodeRef.current;
+        if (analyser) {
+          const dataArray = new Float32Array(analyser.fftSize);
+          let maxPeakSeen = 0;
+          let clipCount = 0;
+          peakMonitorRef.current = window.setInterval(() => {
+            analyser.getFloatTimeDomainData(dataArray);
+            let peak = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+              const abs = Math.abs(dataArray[i]);
+              if (abs > peak) peak = abs;
+            }
+            if (peak > maxPeakSeen) {
+              maxPeakSeen = peak;
+              const peakDb = 20 * Math.log10(peak);
+              console.log("[AudioDiag] New max peak:", peak.toFixed(4), `(${peakDb.toFixed(1)} dBFS)`);
+            }
+            if (peak >= 0.99) {
+              clipCount++;
+              if (clipCount <= 5) {
+                console.warn("[AudioDiag] CLIPPING DETECTED! Peak:", peak.toFixed(4));
+              }
+            }
+          }, 100);
+        }
 
         source.onended = () => {
           console.log("[Audio] onended fired, isSeekingRef:", isSeekingRef.current, "isManualStopRef:", isManualStopRef.current);
@@ -809,6 +847,12 @@ export default function PitchShiftedAudio({
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
     isManualStopRef.current = true;
+    
+    // Stop peak monitoring
+    if (peakMonitorRef.current) {
+      clearInterval(peakMonitorRef.current);
+      peakMonitorRef.current = null;
+    }
     
     // Use currentTimeRef for reliable pause position (updated by animation frame)
     // This is more reliable than recalculating from audio context timing
