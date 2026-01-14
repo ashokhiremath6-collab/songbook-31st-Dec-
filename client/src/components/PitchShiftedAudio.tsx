@@ -326,7 +326,7 @@ export default function PitchShiftedAudio({
       
       // Only normalize if peak is too high (above 0.95) - prevent clipping
       // Do NOT boost quiet audio to preserve original dynamics
-      const targetPeak = 0.85; // Leave headroom for gain control
+      const targetPeak = 0.7; // Leave headroom for gain control and external equipment
       if (peak > 0.001) { // Avoid division by near-zero
         let normalizationGain = 1.0;
         if (peak > 0.95) {
@@ -454,8 +454,8 @@ export default function PitchShiftedAudio({
               
               // Normalize audio if peak exceeds 0.95 to prevent clipping
               // Create a new buffer to ensure normalization takes effect
-              if (peakLevel > 0.95) {
-                const normalizeGain = 0.9 / peakLevel; // Target 0.9 to leave headroom
+              if (peakLevel > 0.75) {
+                const normalizeGain = 0.7 / peakLevel; // Target 0.7 to leave headroom for external equipment
                 console.log("[Audio] Normalizing audio by factor:", normalizeGain.toFixed(4));
                 
                 // Create a new AudioBuffer with normalized data
@@ -999,7 +999,7 @@ export default function PitchShiftedAudio({
   
   const adjustGain = useCallback(
     (delta: number) => {
-      const newGain = Math.max(0.1, Math.min(1.5, currentGain + delta));
+      const newGain = Math.max(0.05, Math.min(1.5, currentGain + delta));
       const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
       onAudioGainChange?.(roundedGain);
     },
