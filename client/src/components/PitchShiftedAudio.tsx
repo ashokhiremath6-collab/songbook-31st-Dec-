@@ -965,9 +965,21 @@ export default function PitchShiftedAudio({
       // Allow gain from 0.3 (for very loud tracks) to 2.0 (for quiet tracks)
       const newGain = Math.max(0.3, Math.min(2.0, currentGain + delta));
       const roundedGain = Math.round(newGain * 10) / 10; // Round to 1 decimal place
+      
+      // Immediately apply the gain change to any active audio
+      const finalGain = isMuted ? 0 : volume * roundedGain;
+      if (gainNodeRef.current) {
+        gainNodeRef.current.gain.value = finalGain;
+        console.log("[Audio] Gain immediately applied:", finalGain);
+      }
+      if (html5AudioRef.current) {
+        html5AudioRef.current.volume = Math.min(1, isMuted ? 0 : volume * roundedGain);
+      }
+      
+      // Notify parent to save the new gain value
       onAudioGainChange?.(roundedGain);
     },
-    [currentGain, onAudioGainChange]
+    [currentGain, onAudioGainChange, isMuted, volume]
   );
 
   const exportTransposed = useCallback(async () => {
