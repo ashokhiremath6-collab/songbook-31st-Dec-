@@ -795,13 +795,21 @@ export default function PitchShiftedAudio({
 
   // Update gain node in real-time when audioGain changes during playback
   useEffect(() => {
-    if (gainNodeRef.current && isPlaying) {
-      const gainBoost = audioGain ?? 1.0;
-      const finalGain = isMuted ? 0 : volume * gainBoost;
+    const gainBoost = audioGain ?? 1.0;
+    const finalGain = isMuted ? 0 : volume * gainBoost;
+    console.log("[Audio] Gain effect triggered - gainBoost:", gainBoost, "finalGain:", finalGain, "isPlaying:", isPlaying, "gainNode exists:", !!gainNodeRef.current);
+    
+    if (gainNodeRef.current) {
       gainNodeRef.current.gain.value = finalGain;
-      console.log("[Audio] Gain updated to:", finalGain);
+      console.log("[Audio] Gain node updated to:", finalGain);
     }
-  }, [audioGain, isMuted, volume, isPlaying]);
+    
+    // Also update HTML5 audio for iOS fallback
+    if (html5AudioRef.current) {
+      html5AudioRef.current.volume = isMuted ? 0 : Math.min(1, volume * gainBoost);
+      console.log("[Audio] HTML5 audio volume updated to:", html5AudioRef.current.volume);
+    }
+  }, [audioGain, isMuted, volume]);
 
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
