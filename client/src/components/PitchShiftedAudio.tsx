@@ -142,7 +142,7 @@ export default function PitchShiftedAudio({
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
-  const processedBufferCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
+  const processedBufferCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
   const startTimeRef = useRef<number>(0);
   const pauseOffsetRef = useRef<number>(0);
   const animationFrameRef = useRef<number | null>(null);
@@ -182,7 +182,8 @@ export default function PitchShiftedAudio({
       interleaved: Float32Array,
       sampleRate: number,
       channels: number,
-      semitones: number
+      semitones: number,
+      tempo: number = 1.0
     ): Promise<Float32Array> => {
       return new Promise((resolve, reject) => {
         try {
@@ -232,6 +233,7 @@ export default function PitchShiftedAudio({
             sampleRate,
             channels,
             semitones,
+            tempo,
           },
           [interleavedCopy.buffer]
         );
@@ -245,9 +247,11 @@ export default function PitchShiftedAudio({
       interleaved: Float32Array,
       sampleRate: number,
       channels: number,
-      semitones: number
+      semitones: number,
+      tempo: number = 1.0
     ): Promise<Float32Array> => {
-      if (semitones === 0) {
+      // If no changes needed, return original
+      if (semitones === 0 && tempo === 1.0) {
         return interleaved;
       }
 
@@ -257,10 +261,10 @@ export default function PitchShiftedAudio({
       const correctedSemitones = semitones - 0.12;
       const pitchRatio = Math.pow(2, correctedSemitones / 12);
       
-      // Set all parameters explicitly for accurate pitch shifting
+      // Set all parameters explicitly for accurate pitch shifting and tempo change
       st.pitch = pitchRatio;
-      st.tempo = 1.0;  // Keep tempo unchanged
-      st.rate = 1.0;   // Keep playback rate unchanged
+      st.tempo = tempo;  // Apply tempo change (time stretch without pitch change)
+      st.rate = 1.0;     // Keep playback rate unchanged
 
       const inputChunkSize = 8192;
       const totalSamples = interleaved.length;
@@ -354,13 +358,17 @@ export default function PitchShiftedAudio({
   );
 
   const processAudioWithPitchShift = useCallback(
-    async (buffer: AudioBuffer, semitones: number): Promise<AudioBuffer> => {
-      if (semitones === 0) {
+    async (buffer: AudioBuffer, semitones: number, tempo: number = 1.0): Promise<AudioBuffer> => {
+      // If no changes needed, return original buffer
+      if (semitones === 0 && tempo === 1.0) {
         return buffer;
       }
 
-      const cached = processedBufferCacheRef.current.get(semitones);
+      // Use compound cache key for pitch + tempo combinations
+      const cacheKey = `${semitones}_${tempo.toFixed(1)}`;
+      const cached = processedBufferCacheRef.current.get(cacheKey);
       if (cached) {
+        console.log("[Audio] Using cached buffer for pitch:", semitones, "tempo:", tempo);
         return cached;
       }
 
@@ -376,13 +384,16 @@ export default function PitchShiftedAudio({
 
         let processedData: Float32Array;
 
+        console.log("[Audio] Processing with pitch:", semitones, "tempo:", tempo);
+
         if (isIOSDevice.current) {
           try {
             processedData = await processWithWorker(
               interleaved,
               sampleRate,
               channels,
-              semitones
+              semitones,
+              tempo
             );
           } catch (workerError) {
             console.warn("Worker failed on iOS, trying main thread:", workerError);
@@ -391,7 +402,8 @@ export default function PitchShiftedAudio({
                 new Float32Array(interleaved),
                 sampleRate,
                 channels,
-                semitones
+                semitones,
+                tempo
               );
             } catch (mainThreadError) {
               console.warn("Main thread also failed, using original audio:", mainThreadError);
@@ -403,13 +415,14 @@ export default function PitchShiftedAudio({
             interleaved,
             sampleRate,
             channels,
-            semitones
+            semitones,
+            tempo
           );
         }
 
         const processedAudio = asPlanar(processedData, sampleRate, channels);
 
-        processedBufferCacheRef.current.set(semitones, processedAudio);
+        processedBufferCacheRef.current.set(cacheKey, processedAudio);
 
         return processedAudio;
       } finally {
@@ -515,10 +528,8 @@ export default function PitchShiftedAudio({
     if (audioContextRef.current && isPlayingRef.current) {
       const elapsed =
         audioContextRef.current.currentTime - startTimeRef.current;
-      const bufferDuration =
-        processedBufferCacheRef.current.get(transpose)?.duration ||
-        originalBufferRef.current?.duration ||
-        duration;
+      // Use original buffer duration for progress tracking (tempo changes are handled separately)
+      const bufferDuration = originalBufferRef.current?.duration || duration;
 
       const newTime = Math.min(elapsed, bufferDuration);
       currentTimeRef.current = newTime; // Update ref for reliable pause position
@@ -538,7 +549,7 @@ export default function PitchShiftedAudio({
   }, [duration, transpose, onPause]);
 
   // Cache for iOS MP3 blobs (keyed by transpose value)
-  const iosMp3CacheRef = useRef<Map<number, string>>(new Map());
+  const iosMp3CacheRef = useRef<Map<string, string>>(new Map());
   
   // iOS: Use original file directly when no pitch shift needed (FAST!)
   // Otherwise use cached MP3 blob
@@ -555,20 +566,25 @@ export default function PitchShiftedAudio({
         
         let audioUrl: string;
         
-        if (transpose === 0) {
-          // NO PITCH SHIFT: Use original file directly - instant playback!
+        // Use compound cache key for pitch + tempo
+        const tempo = playbackSpeed ?? 1.0;
+        const cacheKey = `${transpose}_${tempo.toFixed(1)}`;
+        
+        if (transpose === 0 && tempo === 1.0) {
+          // NO PROCESSING: Use original file directly - instant playback!
           audioUrl = src;
-          console.log("[Audio iOS] Using original file (no pitch shift)");
+          console.log("[Audio iOS] Using original file (no pitch shift, no tempo change)");
         } else {
-          // PITCH SHIFT: Check cache first
-          const cachedUrl = iosMp3CacheRef.current.get(transpose);
+          // PROCESSING NEEDED: Check cache first
+          const cachedUrl = iosMp3CacheRef.current.get(cacheKey);
+          
           if (cachedUrl) {
             audioUrl = cachedUrl;
-            console.log("[Audio iOS] Using cached MP3 for transpose:", transpose);
+            console.log("[Audio iOS] Using cached MP3 for transpose:", transpose, "tempo:", tempo);
           } else {
             // Need to encode - show processing state
             setIsProcessing(true);
-            console.log("[Audio iOS] Encoding MP3 for transpose:", transpose);
+            console.log("[Audio iOS] Encoding MP3 for transpose:", transpose, "tempo:", tempo);
             
             const originalBuffer = originalBufferRef.current;
             if (!originalBuffer) {
@@ -577,12 +593,12 @@ export default function PitchShiftedAudio({
               return;
             }
 
-            const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
+            const buffer = await processAudioWithPitchShift(originalBuffer, transpose, tempo);
             const mp3Blob = audioBufferToMp3(buffer);
             audioUrl = URL.createObjectURL(mp3Blob);
             
-            // Cache for future use
-            iosMp3CacheRef.current.set(transpose, audioUrl);
+            // Cache for future use with compound key
+            iosMp3CacheRef.current.set(cacheKey, audioUrl);
             setIsProcessing(false);
             console.log("[Audio iOS] MP3 encoded and cached, size:", mp3Blob.size);
           }
@@ -644,10 +660,9 @@ export default function PitchShiftedAudio({
         const audio = html5AudioRef.current!;
         audio.volume = isMuted ? 0 : volume;
         
-        // Apply playback speed for iOS
-        const speed = playbackSpeed ?? 1.0;
-        audio.playbackRate = speed;
-        console.log("[Audio iOS] Playback speed set to:", speed);
+        // Note: playbackRate is set to 1.0 because tempo is already applied via SoundTouch
+        // This preserves pitch while changing speed
+        audio.playbackRate = 1.0;
 
         // Set currentTime for seeking
         if (offset > 0) {
@@ -725,8 +740,11 @@ export default function PitchShiftedAudio({
         
         console.log("[Audio] Original buffer:", originalBuffer.duration, "sec,", originalBuffer.sampleRate, "Hz");
 
-        const buffer = await processAudioWithPitchShift(originalBuffer, transpose);
-        console.log("[Audio] Processed buffer ready:", buffer.duration, "sec");
+        // Process with both pitch shift and tempo change using SoundTouch
+        // Tempo change via SoundTouch preserves pitch (time stretching)
+        const tempo = playbackSpeed ?? 1.0;
+        const buffer = await processAudioWithPitchShift(originalBuffer, transpose, tempo);
+        console.log("[Audio] Processed buffer ready:", buffer.duration, "sec (tempo:", tempo, ")");
 
         if (sourceNodeRef.current) {
           try {
@@ -737,10 +755,9 @@ export default function PitchShiftedAudio({
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         
-        // Apply playback speed (1.0 = normal, 0.5 = half speed, 2.0 = double speed)
-        const speed = playbackSpeed ?? 1.0;
-        source.playbackRate.value = speed;
-        console.log("[Audio] Playback speed set to:", speed);
+        // Note: playbackRate is set to 1.0 because tempo is already applied via SoundTouch
+        // This preserves pitch while changing speed
+        source.playbackRate.value = 1.0;
 
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
@@ -1000,26 +1017,40 @@ export default function PitchShiftedAudio({
   // Playback speed control (0.5x to 1.5x, default 1.0x)
   const currentSpeed = playbackSpeed ?? 1.0;
   
+  // Keep track of current position for tempo change restart
+  const wasPlayingRef = useRef(false);
+  
   const adjustSpeed = useCallback(
     (delta: number) => {
       // Allow speed from 0.5x (half speed for practice) to 1.5x (faster)
       const newSpeed = Math.max(0.5, Math.min(1.5, currentSpeed + delta));
       const roundedSpeed = Math.round(newSpeed * 10) / 10; // Round to 1 decimal place
       
-      // Immediately apply the speed change to any active audio
-      if (sourceNodeRef.current) {
-        sourceNodeRef.current.playbackRate.value = roundedSpeed;
-        console.log("[Audio] Speed immediately applied:", roundedSpeed);
-      }
-      if (html5AudioRef.current) {
-        html5AudioRef.current.playbackRate = roundedSpeed;
-        console.log("[Audio iOS] Speed immediately applied:", roundedSpeed);
+      // Since tempo change requires re-processing with SoundTouch (to preserve pitch),
+      // we need to stop and restart playback
+      const wasPlaying = isPlayingRef.current;
+      const currentPosition = currentTimeRef.current;
+      
+      if (wasPlaying) {
+        // Stop current playback
+        stopPlayback(false);
+        wasPlayingRef.current = true;
       }
       
-      // Notify parent (speed is session-only, not persisted to database)
+      // Notify parent of speed change (this will trigger re-render with new tempo)
       onPlaybackSpeedChange?.(roundedSpeed);
+      
+      // Restart playback with new tempo after a brief delay for state to update
+      if (wasPlaying) {
+        setTimeout(() => {
+          // Adjust position for tempo change (if slowing down, we're earlier in the adjusted track)
+          const adjustedPosition = currentPosition * (currentSpeed / roundedSpeed);
+          startPlayback(Math.max(0, adjustedPosition));
+          wasPlayingRef.current = false;
+        }, 100);
+      }
     },
-    [currentSpeed, onPlaybackSpeedChange]
+    [currentSpeed, onPlaybackSpeedChange, stopPlayback, startPlayback]
   );
 
   const exportTransposed = useCallback(async () => {
@@ -1035,12 +1066,15 @@ export default function PitchShiftedAudio({
       });
 
       // Try to use cached buffer first (from playback), otherwise process
-      let processedBuffer = processedBufferCacheRef.current.get(transpose);
+      // For export, we only apply pitch shift, not tempo (export at normal speed)
+      const exportCacheKey = `${transpose}_1.0`;
+      let processedBuffer = processedBufferCacheRef.current.get(exportCacheKey);
       
       if (!processedBuffer) {
         processedBuffer = await processAudioWithPitchShift(
           originalBufferRef.current,
-          transpose
+          transpose,
+          1.0 // Export at normal speed
         );
       }
 

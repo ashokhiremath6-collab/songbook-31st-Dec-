@@ -6,6 +6,7 @@ interface ProcessMessage {
   sampleRate: number;
   channels: number;
   semitones: number;
+  tempo?: number;
 }
 
 interface ProgressMessage {
@@ -26,12 +27,13 @@ interface ErrorMessage {
 type WorkerMessage = ProgressMessage | CompleteMessage | ErrorMessage;
 
 self.onmessage = (event: MessageEvent<ProcessMessage>) => {
-  const { type, interleaved, sampleRate, channels, semitones } = event.data;
+  const { type, interleaved, sampleRate, channels, semitones, tempo = 1.0 } = event.data;
 
   if (type !== "process") return;
 
   try {
-    if (semitones === 0) {
+    // If no changes needed, return original
+    if (semitones === 0 && tempo === 1.0) {
       const response: CompleteMessage = { type: "complete", processed: interleaved };
       (self as unknown as Worker).postMessage(response, [interleaved.buffer]);
       return;
@@ -43,10 +45,10 @@ self.onmessage = (event: MessageEvent<ProcessMessage>) => {
     const correctedSemitones = semitones - 0.12;
     const pitchRatio = Math.pow(2, correctedSemitones / 12);
     
-    // Set all parameters explicitly for accurate pitch shifting
+    // Set all parameters explicitly for accurate pitch shifting and tempo change
     st.pitch = pitchRatio;
-    st.tempo = 1.0;  // Keep tempo unchanged
-    st.rate = 1.0;   // Keep playback rate unchanged
+    st.tempo = tempo;  // Apply tempo change (time stretch without pitch change)
+    st.rate = 1.0;     // Keep playback rate unchanged
 
     const inputChunkSize = 8192;
     const totalSamples = interleaved.length;
