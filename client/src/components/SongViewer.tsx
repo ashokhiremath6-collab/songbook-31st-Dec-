@@ -212,6 +212,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
   const [lineSpacing, setLineSpacing] = useState<number>(initialSettings.lineSpacing);
   const [transpose, setTranspose] = useState<number>(song.transpose || 0);
   const [audioGain, setAudioGain] = useState<number>(song.audioGain ?? 1.0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0); // Session-only, not persisted
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [editedText, setEditedText] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -815,10 +816,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               src={song.audioFileUrl}
               transpose={transpose}
               audioGain={audioGain}
+              playbackSpeed={playbackSpeed}
               onPlay={handleAudioPlay}
               onPause={handleAudioPause}
               onTransposeChange={handleTransposeChange}
               onAudioGainChange={handleAudioGainChange}
+              onPlaybackSpeedChange={setPlaybackSpeed}
               songId={song.id}
               songTitle={song.title}
               onReplaceAudio={() => audioInputRef.current?.click()}
@@ -1288,10 +1291,12 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             src={song.audioFileUrl}
             transpose={transpose}
             audioGain={audioGain}
+            playbackSpeed={playbackSpeed}
             onPlay={handleAudioPlay}
             onPause={handleAudioPause}
             onTransposeChange={handleTransposeChange}
             onAudioGainChange={handleAudioGainChange}
+            onPlaybackSpeedChange={setPlaybackSpeed}
             songId={song.id}
             songTitle={song.title}
             onReplaceAudio={() => audioInputRef.current?.click()}

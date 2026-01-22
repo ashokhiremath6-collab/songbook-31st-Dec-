@@ -13,10 +13,12 @@ interface PitchShiftedAudioProps {
   songId: string;
   songTitle?: string;
   audioGain?: number;
+  playbackSpeed?: number;
   onPlay?: () => void;
   onPause?: () => void;
   onTransposeChange?: (semitones: number) => void;
   onAudioGainChange?: (gain: number) => void;
+  onPlaybackSpeedChange?: (speed: number) => void;
   onReplaceAudio?: () => void;
   onRemoveAudio?: () => void;
   isUploadingAudio?: boolean;
@@ -113,10 +115,12 @@ export default function PitchShiftedAudio({
   songId,
   songTitle,
   audioGain,
+  playbackSpeed,
   onPlay,
   onPause,
   onTransposeChange,
   onAudioGainChange,
+  onPlaybackSpeedChange,
   onReplaceAudio,
   onRemoveAudio,
   isUploadingAudio,
@@ -639,6 +643,11 @@ export default function PitchShiftedAudio({
 
         const audio = html5AudioRef.current!;
         audio.volume = isMuted ? 0 : volume;
+        
+        // Apply playback speed for iOS
+        const speed = playbackSpeed ?? 1.0;
+        audio.playbackRate = speed;
+        console.log("[Audio iOS] Playback speed set to:", speed);
 
         // Set currentTime for seeking
         if (offset > 0) {
@@ -678,7 +687,7 @@ export default function PitchShiftedAudio({
         }
       }
     },
-    [src, transpose, isMuted, volume, onPlay, onPause, processAudioWithPitchShift]
+    [src, transpose, isMuted, volume, playbackSpeed, onPlay, onPause, processAudioWithPitchShift]
   );
   
   // Clear iOS MP3 cache when song changes
@@ -727,6 +736,11 @@ export default function PitchShiftedAudio({
 
         const source = ctx.createBufferSource();
         source.buffer = buffer;
+        
+        // Apply playback speed (1.0 = normal, 0.5 = half speed, 2.0 = double speed)
+        const speed = playbackSpeed ?? 1.0;
+        source.playbackRate.value = speed;
+        console.log("[Audio] Playback speed set to:", speed);
 
         if (!gainNodeRef.current || gainNodeRef.current.context !== ctx) {
           gainNodeRef.current = ctx.createGain();
@@ -785,6 +799,7 @@ export default function PitchShiftedAudio({
       isMuted,
       volume,
       audioGain,
+      playbackSpeed,
       onPlay,
       onPause,
       updateProgress,
@@ -980,6 +995,31 @@ export default function PitchShiftedAudio({
       onAudioGainChange?.(roundedGain);
     },
     [currentGain, onAudioGainChange, isMuted, volume]
+  );
+
+  // Playback speed control (0.5x to 1.5x, default 1.0x)
+  const currentSpeed = playbackSpeed ?? 1.0;
+  
+  const adjustSpeed = useCallback(
+    (delta: number) => {
+      // Allow speed from 0.5x (half speed for practice) to 1.5x (faster)
+      const newSpeed = Math.max(0.5, Math.min(1.5, currentSpeed + delta));
+      const roundedSpeed = Math.round(newSpeed * 10) / 10; // Round to 1 decimal place
+      
+      // Immediately apply the speed change to any active audio
+      if (sourceNodeRef.current) {
+        sourceNodeRef.current.playbackRate.value = roundedSpeed;
+        console.log("[Audio] Speed immediately applied:", roundedSpeed);
+      }
+      if (html5AudioRef.current) {
+        html5AudioRef.current.playbackRate = roundedSpeed;
+        console.log("[Audio iOS] Speed immediately applied:", roundedSpeed);
+      }
+      
+      // Notify parent (speed is session-only, not persisted to database)
+      onPlaybackSpeedChange?.(roundedSpeed);
+    },
+    [currentSpeed, onPlaybackSpeedChange]
   );
 
   const exportTransposed = useCallback(async () => {
@@ -1239,6 +1279,43 @@ export default function PitchShiftedAudio({
             disabled={currentGain >= 2.0}
             data-testid="button-gain-up"
             title="Increase gain"
+            className="h-8 w-8"
+          >
+            <span className="text-sm font-medium">+</span>
+          </Button>
+        </div>
+
+        <div className="h-6 w-px bg-border" />
+
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className="text-xs text-muted-foreground mr-1">Speed:</span>
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustSpeed(-0.1)}
+            disabled={currentSpeed <= 0.5}
+            data-testid="button-speed-down"
+            title="Slow down (for practice)"
+            className="h-8 w-8"
+          >
+            <span className="text-sm font-medium">-</span>
+          </Button>
+
+          <Badge
+            variant={currentSpeed === 1.0 ? "secondary" : "default"}
+            className="px-2 min-w-[2.5rem] justify-center"
+            data-testid="badge-speed"
+          >
+            {currentSpeed.toFixed(1)}x
+          </Badge>
+
+          <Button
+            size="icon"
+            variant="outline"
+            onClick={() => adjustSpeed(0.1)}
+            disabled={currentSpeed >= 1.5}
+            data-testid="button-speed-up"
+            title="Speed up"
             className="h-8 w-8"
           >
             <span className="text-sm font-medium">+</span>
