@@ -843,6 +843,22 @@ export default function PitchShiftedAudio({
     }
   }, [audioGain, isMuted, volume]);
 
+  // Spacebar to toggle play/pause
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Only handle spacebar when not typing in an input
+      if (e.code === "Space" && 
+          !(e.target instanceof HTMLInputElement) && 
+          !(e.target instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        togglePlayPause();
+      }
+    };
+    
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [togglePlayPause]);
+
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
     isManualStopRef.current = true;
