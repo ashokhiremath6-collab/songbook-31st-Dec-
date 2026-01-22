@@ -556,6 +556,36 @@ export default function PitchShiftedAudio({
   // Track current audio URL to avoid reloading same source
   const currentAudioUrlRef = useRef<string>("");
   
+  // iOS: Pre-process audio when pitch/tempo changes (so play() can be synchronous)
+  const isPreprocessingRef = useRef(false);
+  useEffect(() => {
+    // Only pre-process on iOS when we have the original buffer and need processing
+    const tempo = playbackSpeed ?? 1.0;
+    const needsProcessing = transpose !== 0 || tempo !== 1.0;
+    const cacheKey = `${transpose}_${tempo.toFixed(1)}`;
+    const isCached = iosMp3CacheRef.current.has(cacheKey);
+    
+    if (isIOS && originalBufferRef.current && needsProcessing && !isCached && !isPreprocessingRef.current) {
+      isPreprocessingRef.current = true;
+      console.log("[Audio iOS] Pre-processing for pitch:", transpose, "tempo:", tempo);
+      
+      // Process in background so it's ready when user presses play
+      (async () => {
+        try {
+          const buffer = await processAudioWithPitchShift(originalBufferRef.current!, transpose, tempo);
+          const mp3Blob = audioBufferToMp3(buffer);
+          const audioUrl = URL.createObjectURL(mp3Blob);
+          iosMp3CacheRef.current.set(cacheKey, audioUrl);
+          console.log("[Audio iOS] Pre-processing complete, cached for:", cacheKey);
+        } catch (err) {
+          console.error("[Audio iOS] Pre-processing failed:", err);
+        } finally {
+          isPreprocessingRef.current = false;
+        }
+      })();
+    }
+  }, [transpose, playbackSpeed, isIOS, processAudioWithPitchShift]);
+  
   const startPlaybackIOS = useCallback(
     async (offset: number = 0) => {
       // Clear any previous error when attempting to play
