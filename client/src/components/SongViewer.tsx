@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2, User, Settings, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -236,6 +236,10 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
   // Unified compact mode: active during audio playback, auto-scroll, or manual scrolling
   const isCompactMode = isAudioPlaying || isAutoScrolling || isUserScrolling;
+  
+  // Mobile detection for collapsible controls
+  const isMobileDevice = deviceType === 'phone';
+  const [showMobileControls, setShowMobileControls] = useState(false);
 
   // Handle scroll activity detection with debounced reset
   const handleScrollActivity = useCallback(() => {
@@ -828,6 +832,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               onRemoveAudio={() => removeBackingTrackMutation.mutate()}
               isUploadingAudio={isUploadingAudio}
               isRemovingAudio={removeBackingTrackMutation.isPending}
+              isMobile={isMobileDevice}
             />
           </>
         ) : (
@@ -863,234 +868,145 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
         )}
 
         {/* Header with conditional compact mode during scrolling/playback */}
-        <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isCompactMode ? 'py-2' : 'py-4'}`}>
-          <div className="flex items-center gap-3">
-            {/* Back button */}
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={onBack}
-              data-testid="button-back"
-              title="Back to song list"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            
-            <div>
-              {isEditingTitle ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={editedTitle}
-                    onChange={(e) => setEditedTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSaveTitle();
-                      if (e.key === 'Escape') handleCancelTitleEdit();
-                    }}
-                    className="h-8 text-lg font-semibold"
-                    autoFocus
-                    data-testid="input-edit-title"
-                  />
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={handleSaveTitle}
-                    disabled={saveTitleMutation.isPending}
-                    data-testid="button-save-title"
-                  >
-                    <Save className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={handleCancelTitleEdit}
-                    data-testid="button-cancel-title"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <h2 className={`font-semibold ${isCompactMode ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
-                    {song.title}
-                  </h2>
-                  {!isCompactMode && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => setIsEditingTitle(true)}
-                      className="h-6 w-6"
-                      data-testid="button-edit-title"
-                      title="Edit title"
-                    >
-                      <Pencil className="h-3 w-3" />
+        <div className={`px-4 md:px-6 border-b border-border bg-card ${isCompactMode || isMobileDevice ? 'py-1.5' : 'py-4'}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={onBack}
+                data-testid="button-back"
+                title="Back to song list"
+                className="flex-shrink-0"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+              
+              <div className="min-w-0">
+                {isEditingTitle ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={editedTitle}
+                      onChange={(e) => setEditedTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveTitle();
+                        if (e.key === 'Escape') handleCancelTitleEdit();
+                      }}
+                      className="h-8 text-lg font-semibold"
+                      autoFocus
+                      data-testid="input-edit-title"
+                    />
+                    <Button size="icon" variant="ghost" onClick={handleSaveTitle} disabled={saveTitleMutation.isPending} data-testid="button-save-title">
+                      <Save className="h-4 w-4" />
                     </Button>
-                  )}
-                </div>
-              )}
-              {!isCompactMode && (
-                <div className="flex items-center gap-1">
-                  {isEditingArtist ? (
-                    <div className="flex items-center gap-2">
-                      <User className="h-3 w-3 text-muted-foreground" />
-                      <Input
-                        value={editedArtist}
-                        onChange={(e) => setEditedArtist(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveArtist();
-                          if (e.key === 'Escape') handleCancelArtistEdit();
-                        }}
-                        className="h-6 text-sm w-40"
-                        placeholder="Artist name"
-                        autoFocus
-                        data-testid="input-edit-artist"
-                      />
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={handleSaveArtist}
-                        disabled={saveArtistMutation.isPending}
-                        className="h-6 w-6"
-                        data-testid="button-save-artist"
-                      >
-                        <Save className="h-3 w-3" />
+                    <Button size="icon" variant="ghost" onClick={handleCancelTitleEdit} data-testid="button-cancel-title">
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    <h2 className={`font-semibold truncate ${isCompactMode || isMobileDevice ? 'text-sm' : 'text-lg'}`} data-testid="text-song-title">
+                      {song.title}
+                    </h2>
+                    {!isCompactMode && !isMobileDevice && (
+                      <Button size="icon" variant="ghost" onClick={() => setIsEditingTitle(true)} className="h-6 w-6 flex-shrink-0" data-testid="button-edit-title" title="Edit title">
+                        <Pencil className="h-3 w-3" />
                       </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={handleCancelArtistEdit}
-                        className="h-6 w-6"
-                        data-testid="button-cancel-artist"
-                      >
-                        <X className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setIsEditingArtist(true)}
-                      className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                      data-testid="button-edit-artist"
-                      title={song.artist ? "Edit artist" : "Add artist"}
-                    >
-                      <User className="h-3 w-3" />
-                      <span>{song.artist || "Add artist"}</span>
-                      <Pencil className="h-3 w-3 opacity-50" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Auto-scroll controls */}
-            <div className="flex items-center gap-1">
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={toggleAutoScroll}
-                data-testid="button-auto-scroll-toggle"
-                title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
-                className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
-              >
-                {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              </Button>
-              
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={() => adjustScrollSpeed(-5)}
-                disabled={scrollSpeed <= 10}
-                data-testid="button-scroll-slower"
-                title="Slower scroll"
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-
-              <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">
-                {scrollSpeed}
-              </Badge>
-
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={() => adjustScrollSpeed(5)}
-                disabled={scrollSpeed >= 200}
-                data-testid="button-scroll-faster"
-                title="Faster scroll"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-              
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={resetToDefaultSpeed}
-                data-testid="button-reset-scroll-speed"
-                title="Reset to default speed"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </Button>
+                    )}
+                  </div>
+                )}
+                {!isCompactMode && !isMobileDevice && (
+                  <div className="flex items-center gap-1">
+                    {isEditingArtist ? (
+                      <div className="flex items-center gap-2">
+                        <User className="h-3 w-3 text-muted-foreground" />
+                        <Input value={editedArtist} onChange={(e) => setEditedArtist(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleSaveArtist(); if (e.key === 'Escape') handleCancelArtistEdit(); }} className="h-6 text-sm w-40" placeholder="Artist name" autoFocus data-testid="input-edit-artist" />
+                        <Button size="icon" variant="ghost" onClick={handleSaveArtist} disabled={saveArtistMutation.isPending} className="h-6 w-6" data-testid="button-save-artist"><Save className="h-3 w-3" /></Button>
+                        <Button size="icon" variant="ghost" onClick={handleCancelArtistEdit} className="h-6 w-6" data-testid="button-cancel-artist"><X className="h-3 w-3" /></Button>
+                      </div>
+                    ) : (
+                      <button onClick={() => setIsEditingArtist(true)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="button-edit-artist" title={song.artist ? "Edit artist" : "Add artist"}>
+                        <User className="h-3 w-3" /><span>{song.artist || "Add artist"}</span><Pencil className="h-3 w-3 opacity-50" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="h-6 w-px bg-border" />
-
-            {/* Line spacing controls */}
-            <div className="flex items-center gap-1">
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={() => adjustLineSpacing(-1)}
-                disabled={lineSpacing <= 8}
-                data-testid="button-spacing-decrease"
-                title="Less spacing"
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-
-              <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-line-spacing">
-                {(lineSpacing / 10).toFixed(1)}
-              </Badge>
-
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={() => adjustLineSpacing(1)}
-                disabled={lineSpacing >= 30}
-                data-testid="button-spacing-increase"
-                title="More spacing"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-
-            <div className="h-6 w-px bg-border" />
-            
-            <Button
-              size="icon"
-              variant="outline"
-              asChild
-              data-testid="button-download-doc"
-            >
-              <a href={song.fileUrl} download={song.fileName}>
-                <Download className="h-4 w-4" />
-              </a>
-            </Button>
-
-            {/* Hide edit, star, and delete buttons in compact mode to save space on mobile */}
-            {!isCompactMode && (
-              <>
+            {/* Mobile: toggle button for controls */}
+            {isMobileDevice ? (
+              <div className="flex items-center gap-1 flex-shrink-0">
                 <Button
                   size="icon"
                   variant="outline"
-                  onClick={() => {
-                    setEditedText(displayText);
-                    setIsEditing(true);
-                  }}
-                  data-testid="button-edit-text"
-                  title="Edit text content"
+                  onClick={toggleAutoScroll}
+                  data-testid="button-auto-scroll-toggle-mobile"
+                  className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
                 >
-                  <Pencil className="h-4 w-4" />
+                  {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </Button>
+                <Button
+                  size="icon"
+                  variant={showMobileControls ? "default" : "outline"}
+                  onClick={() => setShowMobileControls(!showMobileControls)}
+                  data-testid="button-toggle-mobile-controls"
+                  title="Show/hide controls"
+                >
+                  <Settings className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Auto-scroll controls */}
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    onClick={toggleAutoScroll}
+                    data-testid="button-auto-scroll-toggle"
+                    title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
+                    className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
+                  >
+                    {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  </Button>
+                  
+                  <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(-5)} disabled={scrollSpeed <= 10} data-testid="button-scroll-slower" title="Slower scroll">
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                  <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">{scrollSpeed}</Badge>
+                  <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(5)} disabled={scrollSpeed >= 200} data-testid="button-scroll-faster" title="Faster scroll">
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                  <Button size="icon" variant="outline" onClick={resetToDefaultSpeed} data-testid="button-reset-scroll-speed" title="Reset to default speed">
+                    <RotateCcw className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                <div className="h-6 w-px bg-border" />
+
+                {/* Line spacing controls */}
+                <div className="flex items-center gap-1">
+                  <Button size="icon" variant="outline" onClick={() => adjustLineSpacing(-1)} disabled={lineSpacing <= 8} data-testid="button-spacing-decrease" title="Less spacing">
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                  <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-line-spacing">{(lineSpacing / 10).toFixed(1)}</Badge>
+                  <Button size="icon" variant="outline" onClick={() => adjustLineSpacing(1)} disabled={lineSpacing >= 30} data-testid="button-spacing-increase" title="More spacing">
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                <div className="h-6 w-px bg-border" />
+                
+                <Button size="icon" variant="outline" asChild data-testid="button-download-doc">
+                  <a href={song.fileUrl} download={song.fileName}><Download className="h-4 w-4" /></a>
+                </Button>
+
+                {!isCompactMode && (
+                  <>
+                    <Button size="icon" variant="outline" onClick={() => { setEditedText(displayText); setIsEditing(true); }} data-testid="button-edit-text" title="Edit text content">
+                      <Pencil className="h-4 w-4" />
+                    </Button>
 
                 <Button
                   size="icon"
@@ -1134,6 +1050,67 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               </>
             )}
           </div>
+            )}
+          </div>
+
+          {/* Mobile expanded controls panel */}
+          {isMobileDevice && showMobileControls && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 mt-2 border-t border-border">
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">Scroll:</span>
+                <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(-5)} disabled={scrollSpeed <= 10} data-testid="button-scroll-slower-mobile" className="h-7 w-7">
+                  <Minus className="h-3 w-3" />
+                </Button>
+                <Badge variant="secondary" className="px-1.5 text-xs min-w-[2rem] justify-center" data-testid="text-scroll-speed-mobile">{scrollSpeed}</Badge>
+                <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(5)} disabled={scrollSpeed >= 200} data-testid="button-scroll-faster-mobile" className="h-7 w-7">
+                  <Plus className="h-3 w-3" />
+                </Button>
+                <Button size="icon" variant="outline" onClick={resetToDefaultSpeed} data-testid="button-reset-scroll-mobile" className="h-7 w-7">
+                  <RotateCcw className="h-3 w-3" />
+                </Button>
+              </div>
+              <div className="h-5 w-px bg-border" />
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">Spacing:</span>
+                <Button size="icon" variant="outline" onClick={() => adjustLineSpacing(-1)} disabled={lineSpacing <= 8} data-testid="button-spacing-decrease-mobile" className="h-7 w-7">
+                  <Minus className="h-3 w-3" />
+                </Button>
+                <Badge variant="secondary" className="px-1.5 text-xs min-w-[2rem] justify-center" data-testid="text-line-spacing-mobile">{(lineSpacing / 10).toFixed(1)}</Badge>
+                <Button size="icon" variant="outline" onClick={() => adjustLineSpacing(1)} disabled={lineSpacing >= 30} data-testid="button-spacing-increase-mobile" className="h-7 w-7">
+                  <Plus className="h-3 w-3" />
+                </Button>
+              </div>
+              <div className="h-5 w-px bg-border" />
+              <div className="flex items-center gap-1">
+                <Button size="icon" variant="outline" asChild className="h-7 w-7" data-testid="button-download-doc-mobile">
+                  <a href={song.fileUrl} download={song.fileName}><Download className="h-3 w-3" /></a>
+                </Button>
+                <Button size="icon" variant="outline" onClick={() => { setEditedText(displayText); setIsEditing(true); }} data-testid="button-edit-text-mobile" className="h-7 w-7">
+                  <Pencil className="h-3 w-3" />
+                </Button>
+                <Button size="icon" variant="outline" onClick={handleStarClick} data-testid="button-toggle-favorite-mobile" className={`h-7 w-7 ${song.isFavorite ? "border-red-500" : ""}`}>
+                  <Star className={`h-3 w-3 ${song.isFavorite ? "fill-current text-red-500" : ""}`} />
+                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button size="icon" variant="outline" data-testid="button-delete-song-mobile" className="h-7 w-7">
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete Song</AlertDialogTitle>
+                      <AlertDialogDescription>Are you sure you want to delete "{song.title}"? This action cannot be undone.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel data-testid="button-cancel-delete-mobile">Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => onDelete(song.id)} data-testid="button-confirm-delete-mobile" className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2">Delete</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </div>
+          )}
         </div>
 
         <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 p-6">
@@ -1303,6 +1280,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             onRemoveAudio={() => removeBackingTrackMutation.mutate()}
             isUploadingAudio={isUploadingAudio}
             isRemovingAudio={removeBackingTrackMutation.isPending}
+            isMobile={isMobileDevice}
           />
         </>
       ) : (
@@ -1338,265 +1316,126 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       )}
 
       {/* Header with conditional compact mode during scrolling/playback */}
-      <div className={`flex items-center justify-between px-6 border-b border-border bg-card ${isCompactMode ? 'py-2' : 'py-4'}`}>
-        <div className="flex items-center gap-3">
-          {/* Back button */}
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={onBack}
-            data-testid="button-back"
-            title="Back to song list"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          
-          <div>
-            {isEditingTitle ? (
-              <div className="flex items-center gap-2">
-                <Input
-                  value={editedTitle}
-                  onChange={(e) => setEditedTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveTitle();
-                    if (e.key === 'Escape') handleCancelTitleEdit();
-                  }}
-                  className="h-8 text-lg font-semibold"
-                  autoFocus
-                  data-testid="input-edit-title"
-                />
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={handleSaveTitle}
-                  disabled={saveTitleMutation.isPending}
-                  data-testid="button-save-title"
-                >
-                  <Save className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={handleCancelTitleEdit}
-                  data-testid="button-cancel-title"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <h2 className={`font-semibold ${isCompactMode ? 'text-base' : 'text-lg'}`} data-testid="text-song-title">
-                  {song.title}
-                </h2>
-                {!isCompactMode && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => setIsEditingTitle(true)}
-                    className="h-6 w-6"
-                    data-testid="button-edit-title"
-                    title="Edit title"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                )}
-              </div>
-            )}
-            {!isCompactMode && (
-              <div className="flex items-center gap-1">
-                {isEditingArtist ? (
-                  <div className="flex items-center gap-2">
-                    <User className="h-3 w-3 text-muted-foreground" />
-                    <Input
-                      value={editedArtist}
-                      onChange={(e) => setEditedArtist(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSaveArtist();
-                        if (e.key === 'Escape') handleCancelArtistEdit();
-                      }}
-                      className="h-6 text-sm w-40"
-                      placeholder="Artist name"
-                      autoFocus
-                      data-testid="input-edit-artist"
-                    />
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={handleSaveArtist}
-                      disabled={saveArtistMutation.isPending}
-                      className="h-6 w-6"
-                      data-testid="button-save-artist"
-                    >
-                      <Save className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={handleCancelArtistEdit}
-                      className="h-6 w-6"
-                      data-testid="button-cancel-artist"
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => setIsEditingArtist(true)}
-                    className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                    data-testid="button-edit-artist"
-                    title={song.artist ? "Edit artist" : "Add artist"}
-                  >
-                    <User className="h-3 w-3" />
-                    <span>{song.artist || "Add artist"}</span>
-                    <Pencil className="h-3 w-3 opacity-50" />
-                  </button>
-                )}
-              </div>
-            )}
-            {!isCompactMode && (
-              <p className="text-sm text-muted-foreground">
-                Page {pageNumber} of {numPages}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={handleZoomOut}
-            disabled={scale <= 0.5}
-            data-testid="button-zoom-out"
-          >
-            <ZoomOut className="h-4 w-4" />
-          </Button>
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={handleZoomIn}
-            disabled={scale >= 2.5}
-            data-testid="button-zoom-in"
-          >
-            <ZoomIn className="h-4 w-4" />
-          </Button>
-
-          <div className="h-6 w-px bg-border mx-2" />
+      <div className={`px-4 md:px-6 border-b border-border bg-card ${isCompactMode || isMobileDevice ? 'py-1.5' : 'py-4'}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Button size="icon" variant="ghost" onClick={onBack} data-testid="button-back" title="Back to song list" className="flex-shrink-0">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
             
-          {/* Auto-scroll controls */}
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={toggleAutoScroll}
-            data-testid="button-auto-scroll-toggle"
-            title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"}
-            className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}
-          >
-            {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          </Button>
-          
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustScrollSpeed(-5)}
-            disabled={scrollSpeed <= 10}
-            data-testid="button-scroll-slower"
-            title="Slower"
-          >
-            <Minus className="h-4 w-4" />
-          </Button>
+            <div className="min-w-0">
+              {isEditingTitle ? (
+                <div className="flex items-center gap-2">
+                  <Input value={editedTitle} onChange={(e) => setEditedTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleSaveTitle(); if (e.key === 'Escape') handleCancelTitleEdit(); }} className="h-8 text-lg font-semibold" autoFocus data-testid="input-edit-title" />
+                  <Button size="icon" variant="ghost" onClick={handleSaveTitle} disabled={saveTitleMutation.isPending} data-testid="button-save-title"><Save className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" onClick={handleCancelTitleEdit} data-testid="button-cancel-title"><X className="h-4 w-4" /></Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <h2 className={`font-semibold truncate ${isCompactMode || isMobileDevice ? 'text-sm' : 'text-lg'}`} data-testid="text-song-title">{song.title}</h2>
+                  {!isCompactMode && !isMobileDevice && (
+                    <Button size="icon" variant="ghost" onClick={() => setIsEditingTitle(true)} className="h-6 w-6 flex-shrink-0" data-testid="button-edit-title" title="Edit title"><Pencil className="h-3 w-3" /></Button>
+                  )}
+                </div>
+              )}
+              {!isCompactMode && !isMobileDevice && (
+                <div className="flex items-center gap-1">
+                  {isEditingArtist ? (
+                    <div className="flex items-center gap-2">
+                      <User className="h-3 w-3 text-muted-foreground" />
+                      <Input value={editedArtist} onChange={(e) => setEditedArtist(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleSaveArtist(); if (e.key === 'Escape') handleCancelArtistEdit(); }} className="h-6 text-sm w-40" placeholder="Artist name" autoFocus data-testid="input-edit-artist" />
+                      <Button size="icon" variant="ghost" onClick={handleSaveArtist} disabled={saveArtistMutation.isPending} className="h-6 w-6" data-testid="button-save-artist"><Save className="h-3 w-3" /></Button>
+                      <Button size="icon" variant="ghost" onClick={handleCancelArtistEdit} className="h-6 w-6" data-testid="button-cancel-artist"><X className="h-3 w-3" /></Button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setIsEditingArtist(true)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="button-edit-artist" title={song.artist ? "Edit artist" : "Add artist"}>
+                      <User className="h-3 w-3" /><span>{song.artist || "Add artist"}</span><Pencil className="h-3 w-3 opacity-50" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {!isCompactMode && !isMobileDevice && (
+                <p className="text-sm text-muted-foreground">Page {pageNumber} of {numPages}</p>
+              )}
+            </div>
+          </div>
 
-          <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">
-            {scrollSpeed}
-          </Badge>
-
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustScrollSpeed(5)}
-            disabled={scrollSpeed >= 200}
-            data-testid="button-scroll-faster"
-            title="Faster"
-          >
-            <Plus className="h-4 w-4" />
-          </Button>
-          
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={resetToDefaultSpeed}
-            data-testid="button-reset-scroll-speed"
-            title="Reset to default speed"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </Button>
-
-          <div className="h-6 w-px bg-border mx-2" />
-
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => window.open(song.fileUrl, "_blank")}
-            data-testid="button-fullscreen"
-          >
-            <Maximize2 className="h-4 w-4" />
-          </Button>
-          <Button
-            size="icon"
-            variant="outline"
-            asChild
-            data-testid="button-download-pdf"
-          >
-            <a href={song.fileUrl} download={song.fileName}>
-              <Download className="h-4 w-4" />
-            </a>
-          </Button>
-
-          {/* Hide star and delete buttons in compact mode to save space on mobile */}
-          {!isCompactMode && (
-            <>
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={handleStarClick}
-                data-testid="button-toggle-favorite"
-                className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}
-              >
-                <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
+          {/* Mobile: toggle button for controls */}
+          {isMobileDevice ? (
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <Button size="icon" variant="outline" onClick={toggleAutoScroll} data-testid="button-auto-scroll-toggle-mobile" className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}>
+                {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </Button>
-              
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    data-testid="button-delete-song"
-                  >
-                    <Trash2 className="h-4 w-4" />
+              <Button size="icon" variant={showMobileControls ? "default" : "outline"} onClick={() => setShowMobileControls(!showMobileControls)} data-testid="button-toggle-mobile-controls-pdf" title="Show/hide controls">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button size="icon" variant="outline" onClick={handleZoomOut} disabled={scale <= 0.5} data-testid="button-zoom-out"><ZoomOut className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" onClick={handleZoomIn} disabled={scale >= 2.5} data-testid="button-zoom-in"><ZoomIn className="h-4 w-4" /></Button>
+              <div className="h-6 w-px bg-border mx-2" />
+              <Button size="icon" variant="outline" onClick={toggleAutoScroll} data-testid="button-auto-scroll-toggle" title={isAutoScrolling ? "Pause auto-scroll" : "Start auto-scroll"} className={isAutoScrolling ? "bg-primary text-primary-foreground" : ""}>
+                {isAutoScrolling ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              </Button>
+              <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(-5)} disabled={scrollSpeed <= 10} data-testid="button-scroll-slower" title="Slower"><Minus className="h-4 w-4" /></Button>
+              <Badge variant="secondary" className="px-2 min-w-[3rem] justify-center" data-testid="text-scroll-speed">{scrollSpeed}</Badge>
+              <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(5)} disabled={scrollSpeed >= 200} data-testid="button-scroll-faster" title="Faster"><Plus className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" onClick={resetToDefaultSpeed} data-testid="button-reset-scroll-speed" title="Reset to default speed"><RotateCcw className="h-4 w-4" /></Button>
+              <div className="h-6 w-px bg-border mx-2" />
+              <Button size="icon" variant="outline" onClick={() => window.open(song.fileUrl, "_blank")} data-testid="button-fullscreen"><Maximize2 className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" asChild data-testid="button-download-pdf"><a href={song.fileUrl} download={song.fileName}><Download className="h-4 w-4" /></a></Button>
+              {!isCompactMode && (
+                <>
+                  <Button size="icon" variant="outline" onClick={handleStarClick} data-testid="button-toggle-favorite" className={`${song.isFavorite ? "border-red-500" : ""} ${starBlink ? "animate-pulse" : ""}`}>
+                    <Star className={`h-4 w-4 ${song.isFavorite ? "fill-current text-red-500" : ""} ${starBlink ? "scale-125" : ""} transition-transform duration-150`} />
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Song</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Are you sure you want to delete "{song.title}"? This action cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={() => onDelete(song.id)}
-                      data-testid="button-confirm-delete"
-                      className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2"
-                    >
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild><Button size="icon" variant="outline" data-testid="button-delete-song"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader><AlertDialogTitle>Delete Song</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete "{song.title}"? This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+                      <AlertDialogFooter><AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel><AlertDialogAction onClick={() => onDelete(song.id)} data-testid="button-confirm-delete" className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2">Delete</AlertDialogAction></AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </>
+              )}
+            </div>
           )}
         </div>
+
+        {/* Mobile expanded controls panel for PDF */}
+        {isMobileDevice && showMobileControls && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 mt-2 border-t border-border">
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">Scroll:</span>
+              <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(-5)} disabled={scrollSpeed <= 10} className="h-7 w-7"><Minus className="h-3 w-3" /></Button>
+              <Badge variant="secondary" className="px-1.5 text-xs min-w-[2rem] justify-center">{scrollSpeed}</Badge>
+              <Button size="icon" variant="outline" onClick={() => adjustScrollSpeed(5)} disabled={scrollSpeed >= 200} className="h-7 w-7"><Plus className="h-3 w-3" /></Button>
+              <Button size="icon" variant="outline" onClick={resetToDefaultSpeed} className="h-7 w-7"><RotateCcw className="h-3 w-3" /></Button>
+            </div>
+            <div className="h-5 w-px bg-border" />
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">Zoom:</span>
+              <Button size="icon" variant="outline" onClick={handleZoomOut} disabled={scale <= 0.5} className="h-7 w-7"><ZoomOut className="h-3 w-3" /></Button>
+              <Button size="icon" variant="outline" onClick={handleZoomIn} disabled={scale >= 2.5} className="h-7 w-7"><ZoomIn className="h-3 w-3" /></Button>
+            </div>
+            <div className="h-5 w-px bg-border" />
+            <div className="flex items-center gap-1">
+              <Button size="icon" variant="outline" onClick={() => window.open(song.fileUrl, "_blank")} className="h-7 w-7"><Maximize2 className="h-3 w-3" /></Button>
+              <Button size="icon" variant="outline" asChild className="h-7 w-7"><a href={song.fileUrl} download={song.fileName}><Download className="h-3 w-3" /></a></Button>
+              <Button size="icon" variant="outline" onClick={handleStarClick} className={`h-7 w-7 ${song.isFavorite ? "border-red-500" : ""}`}>
+                <Star className={`h-3 w-3 ${song.isFavorite ? "fill-current text-red-500" : ""}`} />
+              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild><Button size="icon" variant="outline" className="h-7 w-7"><Trash2 className="h-3 w-3" /></Button></AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader><AlertDialogTitle>Delete Song</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete "{song.title}"? This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+                  <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => onDelete(song.id)} className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2">Delete</AlertDialogAction></AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          </div>
+        )}
       </div>
 
       <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 flex items-start justify-center p-6">

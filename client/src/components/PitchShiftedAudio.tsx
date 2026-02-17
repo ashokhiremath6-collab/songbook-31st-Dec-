@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SoundTouch } from "soundtouch-ts";
-import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack, Upload, Trash2 } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, Loader2, Download, SkipBack, Upload, Trash2, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,7 @@ interface PitchShiftedAudioProps {
   onRemoveAudio?: () => void;
   isUploadingAudio?: boolean;
   isRemovingAudio?: boolean;
+  isMobile?: boolean;
 }
 
 function audioBufferToMp3(buffer: AudioBuffer): Blob {
@@ -125,12 +126,14 @@ export default function PitchShiftedAudio({
   onRemoveAudio,
   isUploadingAudio,
   isRemovingAudio,
+  isMobile = false,
 }: PitchShiftedAudioProps) {
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [showMobileAudioControls, setShowMobileAudioControls] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -1229,20 +1232,98 @@ export default function PitchShiftedAudio({
     );
   }
 
+  // Shared controls for pitch/gain/speed/replace (used in both mobile expanded and desktop inline)
+  const pitchGainSpeedControls = (compact: boolean = false) => {
+    const btnSize = compact ? "h-7 w-7" : "h-8 w-8";
+    const textSize = compact ? "text-xs" : "text-sm";
+    const badgeClass = compact ? "px-1.5 text-xs min-w-[2rem] justify-center" : "px-2 min-w-[2.5rem] justify-center";
+    const transposeBadgeClass = compact ? "px-1.5 text-xs min-w-[2.5rem] justify-center" : "px-2 min-w-[3.5rem] justify-center";
+    
+    return (
+      <>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <Button size="icon" variant="outline" onClick={() => adjustTranspose(-1)} disabled={transpose <= -12 || isProcessing} data-testid="button-transpose-down" title="Transpose down" className={btnSize}>
+            <span className={`${textSize} font-medium`}>-</span>
+          </Button>
+          <Badge variant={transpose === 0 ? "secondary" : "default"} className={transposeBadgeClass} data-testid="badge-transpose">
+            {transpose > 0 ? `+${transpose}` : transpose}
+          </Badge>
+          <Button size="icon" variant="outline" onClick={() => adjustTranspose(1)} disabled={transpose >= 12 || isProcessing} data-testid="button-transpose-up" title="Transpose up" className={btnSize}>
+            <span className={`${textSize} font-medium`}>+</span>
+          </Button>
+        </div>
+
+        <div className={`${compact ? 'h-5' : 'h-6'} w-px bg-border`} />
+
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className="text-xs text-muted-foreground mr-0.5">Gain:</span>
+          <Button size="icon" variant="outline" onClick={() => adjustGain(-0.1)} disabled={currentGain <= 0.3} data-testid="button-gain-down" className={btnSize}>
+            <span className={`${textSize} font-medium`}>-</span>
+          </Button>
+          <Badge variant={currentGain === 1.0 ? "secondary" : "default"} className={badgeClass} data-testid="badge-gain">
+            {currentGain.toFixed(1)}x
+          </Badge>
+          <Button size="icon" variant="outline" onClick={() => adjustGain(0.1)} disabled={currentGain >= 2.0} data-testid="button-gain-up" className={btnSize}>
+            <span className={`${textSize} font-medium`}>+</span>
+          </Button>
+        </div>
+
+        <div className={`${compact ? 'h-5' : 'h-6'} w-px bg-border`} />
+
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className="text-xs text-muted-foreground mr-0.5">Speed:</span>
+          <Button size="icon" variant="outline" onClick={() => adjustSpeed(-0.1)} disabled={currentSpeed <= 0.5} data-testid="button-speed-down" className={btnSize}>
+            <span className={`${textSize} font-medium`}>-</span>
+          </Button>
+          <Badge variant={currentSpeed === 1.0 ? "secondary" : "default"} className={badgeClass} data-testid="badge-speed">
+            {currentSpeed.toFixed(1)}x
+          </Badge>
+          <Button size="icon" variant="outline" onClick={() => adjustSpeed(0.1)} disabled={currentSpeed >= 1.5} data-testid="button-speed-up" className={btnSize}>
+            <span className={`${textSize} font-medium`}>+</span>
+          </Button>
+        </div>
+
+        {transpose !== 0 && !isProcessing && !isExporting && !compact && (
+          <Button size="sm" variant="outline" onClick={exportTransposed} disabled={isLoading || isProcessing || isExporting} data-testid="button-export-transposed" className="flex-shrink-0">
+            <Download className="h-4 w-4 mr-1" />Export
+          </Button>
+        )}
+
+        {(isProcessing || isExporting) && (
+          <span className="text-xs text-muted-foreground flex-shrink-0">
+            {isExporting ? "Exporting..." : `Processing... ${processingProgress}%`}
+          </span>
+        )}
+
+        {(onReplaceAudio || onRemoveAudio) && (
+          <>
+            <div className={`${compact ? 'h-5' : 'h-6'} w-px bg-border`} />
+            <div className="flex items-center gap-1 flex-shrink-0">
+              {onReplaceAudio && (
+                <Button size="icon" variant="ghost" onClick={onReplaceAudio} disabled={isUploadingAudio || isRemovingAudio} title="Replace backing track" data-testid="button-replace-backing-track" className={compact ? "h-7 w-7" : ""}>
+                  {isUploadingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                </Button>
+              )}
+              {onRemoveAudio && (
+                <Button size="icon" variant="ghost" onClick={onRemoveAudio} disabled={isRemovingAudio || isUploadingAudio} title="Remove backing track" data-testid="button-remove-backing-track" className={compact ? "h-7 w-7" : ""}>
+                  {isRemovingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </>
+    );
+  };
+
   return (
-    <div className="px-4 py-3 border-b border-border bg-muted/30">
-      <div className="flex items-center gap-3 flex-wrap">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => handleSeekCommit([0])}
-          disabled={isLoading || !duration}
-          data-testid="button-audio-rewind"
-          title="Restart from beginning"
-          className="flex-shrink-0"
-        >
-          <SkipBack className="h-4 w-4" />
-        </Button>
+    <div className={`${isMobile ? 'px-2 py-1.5' : 'px-4 py-3'} border-b border-border bg-muted/30`}>
+      <div className="flex items-center gap-2 flex-wrap">
+        {!isMobile && (
+          <Button size="icon" variant="ghost" onClick={() => handleSeekCommit([0])} disabled={isLoading || !duration} data-testid="button-audio-rewind" title="Restart from beginning" className="flex-shrink-0">
+            <SkipBack className="h-4 w-4" />
+          </Button>
+        )}
 
         <Button
           size="icon"
@@ -1261,7 +1342,7 @@ export default function PitchShiftedAudio({
           )}
         </Button>
 
-        <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-[80px]">
+        <div className={`flex items-center gap-1 text-muted-foreground ${isMobile ? 'text-xs min-w-[60px]' : 'text-sm min-w-[80px]'}`}>
           <span>{formatTime(currentTime)}</span>
           <span>/</span>
           <span>{formatTime(duration)}</span>
@@ -1273,188 +1354,42 @@ export default function PitchShiftedAudio({
           step={0.1}
           onValueChange={handleSeekChange}
           onValueCommit={handleSeekCommit}
-          className="flex-1 min-w-[100px]"
+          className="flex-1 min-w-[60px]"
           disabled={isLoading || !duration}
           data-testid="slider-audio-progress"
         />
 
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={toggleMute}
-          data-testid="button-audio-mute"
-          className="flex-shrink-0"
-        >
-          {isMuted ? (
-            <VolumeX className="h-4 w-4" />
-          ) : (
-            <Volume2 className="h-4 w-4" />
-          )}
-        </Button>
-
-        <div className="h-6 w-px bg-border" />
-
-        <div className="flex items-center gap-1 flex-shrink-0">
+        {isMobile ? (
           <Button
             size="icon"
-            variant="outline"
-            onClick={() => adjustTranspose(-1)}
-            disabled={transpose <= -12 || isProcessing}
-            data-testid="button-transpose-down"
-            title="Transpose down"
-            className="h-8 w-8"
-          >
-            <span className="text-sm font-medium">-</span>
-          </Button>
-
-          <Badge
-            variant={transpose === 0 ? "secondary" : "default"}
-            className="px-2 min-w-[3.5rem] justify-center"
-            data-testid="badge-transpose"
-          >
-            {transpose > 0 ? `+${transpose}` : transpose}
-          </Badge>
-
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustTranspose(1)}
-            disabled={transpose >= 12 || isProcessing}
-            data-testid="button-transpose-up"
-            title="Transpose up"
-            className="h-8 w-8"
-          >
-            <span className="text-sm font-medium">+</span>
-          </Button>
-        </div>
-
-        <div className="h-6 w-px bg-border" />
-
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <span className="text-xs text-muted-foreground mr-1">Gain:</span>
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustGain(-0.1)}
-            disabled={currentGain <= 0.3}
-            data-testid="button-gain-down"
-            title="Decrease gain (reduce distortion)"
-            className="h-8 w-8"
-          >
-            <span className="text-sm font-medium">-</span>
-          </Button>
-
-          <Badge
-            variant={currentGain === 1.0 ? "secondary" : "default"}
-            className="px-2 min-w-[2.5rem] justify-center"
-            data-testid="badge-gain"
-          >
-            {currentGain.toFixed(1)}x
-          </Badge>
-
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustGain(0.1)}
-            disabled={currentGain >= 2.0}
-            data-testid="button-gain-up"
-            title="Increase gain"
-            className="h-8 w-8"
-          >
-            <span className="text-sm font-medium">+</span>
-          </Button>
-        </div>
-
-        <div className="h-6 w-px bg-border" />
-
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <span className="text-xs text-muted-foreground mr-1">Speed:</span>
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustSpeed(-0.1)}
-            disabled={currentSpeed <= 0.5}
-            data-testid="button-speed-down"
-            title="Slow down (for practice)"
-            className="h-8 w-8"
-          >
-            <span className="text-sm font-medium">-</span>
-          </Button>
-
-          <Badge
-            variant={currentSpeed === 1.0 ? "secondary" : "default"}
-            className="px-2 min-w-[2.5rem] justify-center"
-            data-testid="badge-speed"
-          >
-            {currentSpeed.toFixed(1)}x
-          </Badge>
-
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => adjustSpeed(0.1)}
-            disabled={currentSpeed >= 1.5}
-            data-testid="button-speed-up"
-            title="Speed up"
-            className="h-8 w-8"
-          >
-            <span className="text-sm font-medium">+</span>
-          </Button>
-        </div>
-
-        {transpose !== 0 && !isProcessing && !isExporting && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={exportTransposed}
-            disabled={isLoading || isProcessing || isExporting}
-            data-testid="button-export-transposed"
-            title="Download transposed audio file"
+            variant={showMobileAudioControls ? "default" : "outline"}
+            onClick={() => setShowMobileAudioControls(!showMobileAudioControls)}
+            data-testid="button-toggle-audio-controls"
+            title="Show/hide audio controls"
             className="flex-shrink-0"
           >
-            <Download className="h-4 w-4 mr-1" />
-            Export
+            <Settings className="h-4 w-4" />
           </Button>
-        )}
-
-        {(isProcessing || isExporting) && (
-          <span className="text-xs text-muted-foreground flex-shrink-0">
-            {isExporting ? "Exporting..." : `Processing... ${processingProgress}%`}
-          </span>
-        )}
-
-        {(onReplaceAudio || onRemoveAudio) && (
+        ) : (
           <>
+            <Button size="icon" variant="ghost" onClick={toggleMute} data-testid="button-audio-mute" className="flex-shrink-0">
+              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </Button>
             <div className="h-6 w-px bg-border" />
-            <div className="flex items-center gap-1 flex-shrink-0">
-              {onReplaceAudio && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={onReplaceAudio}
-                  disabled={isUploadingAudio || isRemovingAudio}
-                  title="Replace backing track"
-                  data-testid="button-replace-backing-track"
-                >
-                  {isUploadingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                </Button>
-              )}
-              {onRemoveAudio && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={onRemoveAudio}
-                  disabled={isRemovingAudio || isUploadingAudio}
-                  title="Remove backing track"
-                  data-testid="button-remove-backing-track"
-                >
-                  {isRemovingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                </Button>
-              )}
-            </div>
+            {pitchGainSpeedControls(false)}
           </>
         )}
       </div>
+
+      {/* Mobile expanded audio controls */}
+      {isMobile && showMobileAudioControls && (
+        <div className="flex flex-wrap items-center gap-2 pt-2 mt-1.5 border-t border-border">
+          <Button size="icon" variant="ghost" onClick={toggleMute} data-testid="button-audio-mute-mobile" className="h-7 w-7">
+            {isMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+          </Button>
+          {pitchGainSpeedControls(true)}
+        </div>
+      )}
     </div>
   );
 }
