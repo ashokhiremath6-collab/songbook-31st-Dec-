@@ -37,6 +37,7 @@ export const songs = pgTable("songs", {
   lineSpacing: integer("line_spacing").notNull().default(13), // line-height * 10 (legacy, kept for migration)
   displayPreferences: jsonb("display_preferences").$type<DisplayPreferences>().default({}), // per-device settings
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)
+  fineTune: real("fine_tune").notNull().default(0), // fine-tune in semitones (e.g. -0.10 = -10 cents)
   textContent: text("text_content").default(sql`null`), // editable text content for DOCX files
   audioGain: real("audio_gain").notNull().default(1.3), // per-song audio gain (0.5-2.0, default 1.3)
 });

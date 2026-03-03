@@ -14,6 +14,7 @@ export interface IStorage {
   updateLineSpacing(id: string, lineSpacing: number): Promise<Song | undefined>;
   updateDeviceDisplayPrefs(id: string, deviceType: DeviceType, prefs: DeviceDisplayPrefs): Promise<Song | undefined>;
   updateTranspose(id: string, transpose: number): Promise<Song | undefined>;
+  updateFineTune(id: string, fineTune: number): Promise<Song | undefined>;
   updateTextContent(id: string, textContent: string): Promise<Song | undefined>;
   updateAudioGain(id: string, audioGain: number): Promise<Song | undefined>;
   replaceAudio(id: string, audioFileUrl: string, audioFileName: string, audioFileType: string): Promise<Song | undefined>;
@@ -52,6 +53,7 @@ export class MemStorage implements IStorage {
       lineSpacing: insertSong.lineSpacing ?? 13,
       displayPreferences: (insertSong.displayPreferences ?? {}) as DisplayPreferences,
       transpose: insertSong.transpose ?? 0,
+      fineTune: insertSong.fineTune ?? 0,
       textContent: insertSong.textContent ?? null,
       audioGain: insertSong.audioGain ?? 1.3,
     };
@@ -122,6 +124,15 @@ export class MemStorage implements IStorage {
     if (!song) return undefined;
     
     const updatedSong = { ...song, transpose };
+    this.songs.set(id, updatedSong);
+    return updatedSong;
+  }
+
+  async updateFineTune(id: string, fineTune: number): Promise<Song | undefined> {
+    const song = this.songs.get(id);
+    if (!song) return undefined;
+    
+    const updatedSong = { ...song, fineTune };
     this.songs.set(id, updatedSong);
     return updatedSong;
   }
@@ -265,6 +276,15 @@ export class DbStorage implements IStorage {
     const result = await db
       .update(songs)
       .set({ transpose })
+      .where(eq(songs.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async updateFineTune(id: string, fineTune: number): Promise<Song | undefined> {
+    const result = await db
+      .update(songs)
+      .set({ fineTune })
       .where(eq(songs.id, id))
       .returning();
     return result[0];

@@ -819,6 +819,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             <PitchShiftedAudio
               src={song.audioFileUrl}
               transpose={transpose}
+              fineTune={song.fineTune ?? 0}
               audioGain={audioGain}
               playbackSpeed={playbackSpeed}
               onPlay={handleAudioPlay}
@@ -1267,6 +1268,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           <PitchShiftedAudio
             src={song.audioFileUrl}
             transpose={transpose}
+            fineTune={song.fineTune ?? 0}
             audioGain={audioGain}
             playbackSpeed={playbackSpeed}
             onPlay={handleAudioPlay}
