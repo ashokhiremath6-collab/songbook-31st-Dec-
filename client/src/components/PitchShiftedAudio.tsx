@@ -573,35 +573,37 @@ export default function PitchShiftedAudio({
   // Track current audio URL to avoid reloading same source
   const currentAudioUrlRef = useRef<string>("");
   
-  // iOS: Pre-process audio when pitch/tempo changes (so play() can be synchronous)
   const isPreprocessingRef = useRef(false);
   useEffect(() => {
-    // Only pre-process on iOS when we have the original buffer and need processing
+    // Pre-process audio in background for ALL devices as soon as the buffer is ready.
+    // This ensures zero processing delay when the user presses play.
     const tempo = playbackSpeed ?? 1.0;
     const needsProcessing = effectiveSemitones !== 0 || tempo !== 1.0;
     const cacheKey = `${src}_${effectiveSemitones}_${tempo.toFixed(1)}`;
-    const isCached = iosMp3BlobCache.has(cacheKey);
-    
-    if (isIOS && originalBufferRef.current && needsProcessing && !isCached && !isPreprocessingRef.current) {
+    const isAlreadyCached = iosMp3BlobCache.has(cacheKey) || processedAudioCache.has(cacheKey);
+
+    if (originalBufferRef.current && needsProcessing && !isAlreadyCached && !isPreprocessingRef.current) {
       isPreprocessingRef.current = true;
-      console.log("[Audio iOS] Pre-processing for pitch:", effectiveSemitones, "tempo:", tempo);
-      
-      // Process in background so it's ready when user presses play
+      console.log("[Audio] Background pre-processing for pitch:", effectiveSemitones, "tempo:", tempo);
+
       (async () => {
         try {
           const buffer = await processAudioWithPitchShift(originalBufferRef.current!, effectiveSemitones, tempo);
-          const mp3Blob = audioBufferToMp3(buffer);
-          const audioUrl = URL.createObjectURL(mp3Blob);
-          iosMp3BlobCache.set(cacheKey, audioUrl);
-          console.log("[Audio iOS] Pre-processing complete, cached for:", cacheKey);
+          // On iOS we also need an MP3 blob for the HTML5 audio element
+          if (isIOS) {
+            const mp3Blob = audioBufferToMp3(buffer);
+            const audioUrl = URL.createObjectURL(mp3Blob);
+            iosMp3BlobCache.set(cacheKey, audioUrl);
+          }
+          console.log("[Audio] Background pre-processing complete for:", cacheKey);
         } catch (err) {
-          console.error("[Audio iOS] Pre-processing failed:", err);
+          console.error("[Audio] Background pre-processing failed:", err);
         } finally {
           isPreprocessingRef.current = false;
         }
       })();
     }
-  }, [effectiveSemitones, playbackSpeed, isIOS, processAudioWithPitchShift]);
+  }, [src, effectiveSemitones, playbackSpeed, isIOS, processAudioWithPitchShift]);
   
   const startPlaybackIOS = useCallback(
     async (offset: number = 0) => {
