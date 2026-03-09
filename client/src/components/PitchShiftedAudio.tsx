@@ -7,6 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import * as lamejs from "@breezystack/lamejs";
 
+// Module-level caches — survive component unmount/remount (navigation away and back)
+const processedAudioCache = new Map<string, AudioBuffer>(); // keyed by `${src}_${semitones}_${tempo}`
+const iosMp3BlobCache = new Map<string, string>();          // keyed by `${src}_${semitones}_${tempo}`
+const originalAudioCache = new Map<string, AudioBuffer>();  // keyed by src
+
 interface PitchShiftedAudioProps {
   src: string;
   transpose: number;
@@ -148,7 +153,8 @@ export default function PitchShiftedAudio({
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
   const originalBufferRef = useRef<AudioBuffer | null>(null);
-  const processedBufferCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
+  const srcRef = useRef(src);
+  useEffect(() => { srcRef.current = src; }, [src]);
   const startTimeRef = useRef<number>(0);
   const pauseOffsetRef = useRef<number>(0);
   const animationFrameRef = useRef<number | null>(null);
@@ -370,9 +376,9 @@ export default function PitchShiftedAudio({
         return buffer;
       }
 
-      // Use compound cache key for pitch + tempo combinations
-      const cacheKey = `${semitones}_${tempo.toFixed(1)}`;
-      const cached = processedBufferCacheRef.current.get(cacheKey);
+      // Use compound cache key including src so different songs never collide
+      const cacheKey = `${srcRef.current}_${semitones}_${tempo.toFixed(1)}`;
+      const cached = processedAudioCache.get(cacheKey);
       if (cached) {
         console.log("[Audio] Using cached buffer for pitch:", semitones, "tempo:", tempo);
         return cached;
@@ -428,7 +434,7 @@ export default function PitchShiftedAudio({
 
         const processedAudio = asPlanar(processedData, sampleRate, channels);
 
-        processedBufferCacheRef.current.set(cacheKey, processedAudio);
+        processedAudioCache.set(cacheKey, processedAudio);
 
         return processedAudio;
       } finally {
@@ -451,12 +457,22 @@ export default function PitchShiftedAudio({
         const ctx = await ensureAudioContext();
         console.log("[Audio] Got AudioContext, state:", ctx.state);
 
+        // Check if we already have this audio decoded (avoids re-fetching on navigation back)
+        const cachedOriginal = originalAudioCache.get(src);
+        if (cachedOriginal) {
+          console.log("[Audio] Using cached original buffer for:", src);
+          if (cancelled) return;
+          originalBufferRef.current = cachedOriginal;
+          setDuration(cachedOriginal.duration);
+          console.log("[Audio] Audio ready from cache");
+          return;
+        }
+
         const response = await fetch(src);
         if (!response.ok) throw new Error("Failed to fetch audio: " + response.status);
         console.log("[Audio] Fetched audio, content-type:", response.headers.get("content-type"));
 
         const arrayBuffer = await response.arrayBuffer();
-        const sizeMB = (arrayBuffer.byteLength / 1024 / 1024).toFixed(1);
         console.log("[Audio] Got ArrayBuffer, size:", arrayBuffer.byteLength, "bytes");
 
         const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
@@ -475,8 +491,8 @@ export default function PitchShiftedAudio({
 
         if (cancelled) return;
 
+        originalAudioCache.set(src, audioBuffer);
         originalBufferRef.current = audioBuffer;
-        processedBufferCacheRef.current.clear();
         setDuration(audioBuffer.duration);
         console.log("[Audio] Audio loaded and ready");
       } catch (err) {
@@ -554,11 +570,6 @@ export default function PitchShiftedAudio({
     }
   }, [duration, transpose, onPause]);
 
-  // Cache for iOS MP3 blobs (keyed by transpose value)
-  const iosMp3CacheRef = useRef<Map<string, string>>(new Map());
-  
-  // iOS: Use original file directly when no pitch shift needed (FAST!)
-  // Otherwise use cached MP3 blob
   // Track current audio URL to avoid reloading same source
   const currentAudioUrlRef = useRef<string>("");
   
@@ -568,8 +579,8 @@ export default function PitchShiftedAudio({
     // Only pre-process on iOS when we have the original buffer and need processing
     const tempo = playbackSpeed ?? 1.0;
     const needsProcessing = effectiveSemitones !== 0 || tempo !== 1.0;
-    const cacheKey = `${effectiveSemitones}_${tempo.toFixed(1)}`;
-    const isCached = iosMp3CacheRef.current.has(cacheKey);
+    const cacheKey = `${src}_${effectiveSemitones}_${tempo.toFixed(1)}`;
+    const isCached = iosMp3BlobCache.has(cacheKey);
     
     if (isIOS && originalBufferRef.current && needsProcessing && !isCached && !isPreprocessingRef.current) {
       isPreprocessingRef.current = true;
@@ -581,7 +592,7 @@ export default function PitchShiftedAudio({
           const buffer = await processAudioWithPitchShift(originalBufferRef.current!, effectiveSemitones, tempo);
           const mp3Blob = audioBufferToMp3(buffer);
           const audioUrl = URL.createObjectURL(mp3Blob);
-          iosMp3CacheRef.current.set(cacheKey, audioUrl);
+          iosMp3BlobCache.set(cacheKey, audioUrl);
           console.log("[Audio iOS] Pre-processing complete, cached for:", cacheKey);
         } catch (err) {
           console.error("[Audio iOS] Pre-processing failed:", err);
@@ -602,9 +613,9 @@ export default function PitchShiftedAudio({
         
         let audioUrl: string;
         
-        // Use compound cache key for pitch + tempo
+        // Use compound cache key for pitch + tempo (includes src to avoid cross-song collisions)
         const tempo = playbackSpeed ?? 1.0;
-        const cacheKey = `${effectiveSemitones}_${tempo.toFixed(1)}`;
+        const cacheKey = `${src}_${effectiveSemitones}_${tempo.toFixed(1)}`;
         
         if (effectiveSemitones === 0 && tempo === 1.0) {
           // NO PROCESSING: Use original file directly - instant playback!
@@ -612,7 +623,7 @@ export default function PitchShiftedAudio({
           console.log("[Audio iOS] Using original file (no pitch shift, no tempo change)");
         } else {
           // PROCESSING NEEDED: Check cache first
-          const cachedUrl = iosMp3CacheRef.current.get(cacheKey);
+          const cachedUrl = iosMp3BlobCache.get(cacheKey);
           
           if (cachedUrl) {
             audioUrl = cachedUrl;
@@ -634,7 +645,7 @@ export default function PitchShiftedAudio({
             audioUrl = URL.createObjectURL(mp3Blob);
             
             // Cache for future use with compound key
-            iosMp3CacheRef.current.set(cacheKey, audioUrl);
+            iosMp3BlobCache.set(cacheKey, audioUrl);
             setIsProcessing(false);
             console.log("[Audio iOS] MP3 encoded and cached, size:", mp3Blob.size);
           }
@@ -741,9 +752,8 @@ export default function PitchShiftedAudio({
     [src, effectiveSemitones, isMuted, volume, playbackSpeed, onPlay, onPause, processAudioWithPitchShift]
   );
   
-  // Clear iOS MP3 cache when song changes
+  // Reset current audio URL tracking when song changes
   useEffect(() => {
-    iosMp3CacheRef.current.clear();
     currentAudioUrlRef.current = "";
   }, [src]);
 
@@ -1119,8 +1129,8 @@ export default function PitchShiftedAudio({
 
       // Try to use cached buffer first (from playback), otherwise process
       // For export, we only apply pitch shift, not tempo (export at normal speed)
-      const exportCacheKey = `${transpose}_1.0`;
-      let processedBuffer = processedBufferCacheRef.current.get(exportCacheKey);
+      const exportCacheKey = `${srcRef.current}_${transpose}_1.0`;
+      let processedBuffer = processedAudioCache.get(exportCacheKey);
       
       if (!processedBuffer) {
         processedBuffer = await processAudioWithPitchShift(
