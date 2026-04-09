@@ -80,11 +80,19 @@ export class ObjectStorageService {
     }
     const objectEntityPath = `${entityDir}${entityId}`;
     const { bucketName, objectName } = parseObjectPath(objectEntityPath);
+    console.log(`[ObjectStorage] bucket="${bucketName}" object="${objectName}"`);
     const bucket = objectStorageClient.bucket(bucketName);
     const objectFile = bucket.file(objectName);
-    const [exists] = await objectFile.exists();
-    if (!exists) {
-      throw new ObjectNotFoundError();
+    try {
+      const [exists] = await objectFile.exists();
+      console.log(`[ObjectStorage] exists=${exists} for object="${objectName}"`);
+      if (!exists) {
+        throw new ObjectNotFoundError();
+      }
+    } catch (err) {
+      if (err instanceof ObjectNotFoundError) throw err;
+      console.error(`[ObjectStorage] exists() threw error for object="${objectName}":`, err);
+      throw err;
     }
     return objectFile;
   }
