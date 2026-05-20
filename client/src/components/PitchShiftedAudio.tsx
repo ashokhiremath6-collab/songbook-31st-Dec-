@@ -1399,6 +1399,9 @@ export default function PitchShiftedAudio({
       {/* Mobile expanded audio controls */}
       {isMobile && showMobileAudioControls && (
         <div className="flex flex-wrap items-center gap-2 pt-2 mt-1.5 border-t border-border">
+          <Button size="icon" variant="ghost" onClick={() => handleSeekCommit([0])} disabled={isLoading || !duration} data-testid="button-audio-rewind-mobile" title="Restart from beginning" className="h-7 w-7">
+            <SkipBack className="h-3 w-3" />
+          </Button>
           <Button size="icon" variant="ghost" onClick={toggleMute} data-testid="button-audio-mute-mobile" className="h-7 w-7">
             {isMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
           </Button>
