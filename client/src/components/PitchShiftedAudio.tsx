@@ -528,16 +528,10 @@ export default function PitchShiftedAudio({
         html5AudioRef.current = null;
       }
       useHtml5Fallback.current = false;
+      // Clear any queued play intent so it doesn't leak to the next song
+      pendingPlayRef.current = false;
     };
   }, [src, ensureAudioContext]);
-
-  // Auto-play when audio finishes loading if user already tapped play
-  useEffect(() => {
-    if (!isLoading && pendingPlayRef.current && !isPlaying && !isProcessing) {
-      pendingPlayRef.current = false;
-      startPlayback(0);
-    }
-  }, [isLoading, isPlaying, isProcessing, startPlayback]);
 
   useEffect(() => {
     return () => {
@@ -899,6 +893,20 @@ export default function PitchShiftedAudio({
       console.log("[Audio] HTML5 audio volume updated to:", html5AudioRef.current.volume);
     }
   }, [audioGain, isMuted, volume]);
+
+  // Auto-play when audio finishes loading if user already tapped play
+  useEffect(() => {
+    if (
+      !isLoading &&
+      pendingPlayRef.current &&
+      !isPlaying &&
+      !isProcessing &&
+      !isTogglingRef.current
+    ) {
+      pendingPlayRef.current = false;
+      void startPlayback(0);
+    }
+  }, [isLoading, isPlaying, isProcessing, startPlayback]);
 
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
