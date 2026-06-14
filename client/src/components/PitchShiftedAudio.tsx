@@ -169,6 +169,7 @@ export default function PitchShiftedAudio({
   const isSeekingRef = useRef(false); // Prevent progress updates while seeking
   const isManualStopRef = useRef(false); // Track if playback was manually stopped (pause)
   const currentTimeRef = useRef(0); // Track current time in a ref for reliable pause position
+  const pendingPlayRef = useRef(false); // Queue play if user taps while audio is loading
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -529,6 +530,14 @@ export default function PitchShiftedAudio({
       useHtml5Fallback.current = false;
     };
   }, [src, ensureAudioContext]);
+
+  // Auto-play when audio finishes loading if user already tapped play
+  useEffect(() => {
+    if (!isLoading && pendingPlayRef.current && !isPlaying && !isProcessing) {
+      pendingPlayRef.current = false;
+      startPlayback(0);
+    }
+  }, [isLoading, isPlaying, isProcessing, startPlayback]);
 
   useEffect(() => {
     return () => {
@@ -934,11 +943,28 @@ export default function PitchShiftedAudio({
   }, [onPause]);
 
   const togglePlayPause = useCallback(async () => {
-    // Prevent rapid taps from causing issues
-    if (isLoading || isProcessing || isTogglingRef.current) return;
-    
+    if (isTogglingRef.current) return;
+
+    // If audio is still loading, queue the play action - auto-plays when ready
+    if (isLoading) {
+      pendingPlayRef.current = !pendingPlayRef.current;
+      return;
+    }
+
+    if (isProcessing) return;
+
+    // Synchronously resume/create AudioContext within the user gesture (critical for mobile)
+    if (!isIOSDevice.current) {
+      if (!audioContextRef.current || audioContextRef.current.state === "closed") {
+        audioContextRef.current = getAudioContext();
+      }
+      if (audioContextRef.current.state === "suspended") {
+        audioContextRef.current.resume().catch(console.error);
+      }
+    }
+
     isTogglingRef.current = true;
-    
+
     try {
       if (isPlaying) {
         stopPlayback();
@@ -946,7 +972,6 @@ export default function PitchShiftedAudio({
         await startPlayback(pauseOffsetRef.current);
       }
     } finally {
-      // Small delay before allowing next toggle to prevent double-tap issues
       setTimeout(() => {
         isTogglingRef.current = false;
       }, 100);
@@ -1344,12 +1369,14 @@ export default function PitchShiftedAudio({
           size="icon"
           variant="outline"
           onClick={togglePlayPause}
-          disabled={isLoading || isProcessing}
+          disabled={isProcessing}
           data-testid="button-audio-play"
           className="flex-shrink-0"
         >
-          {isLoading || isProcessing ? (
+          {isProcessing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin opacity-50" />
           ) : isPlaying ? (
             <Pause className="h-4 w-4" />
           ) : (
