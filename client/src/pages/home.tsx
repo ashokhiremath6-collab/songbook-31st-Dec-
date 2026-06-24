@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { Plus, Music, Star, List, User, X } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -32,11 +32,13 @@ export default function Home() {
     queryKey: ["/api/songs"],
   });
 
-  // Keep selectedSong in sync with the latest data from the query
+  // Keep selectedSong in sync with the latest data from the query.
+  // React Query uses structural sharing, so unchanged song objects keep their
+  // identity - a cheap reference check replaces an expensive deep compare.
   useEffect(() => {
     if (selectedSong && songs.length > 0) {
       const updatedSong = songs.find(s => s.id === selectedSong.id);
-      if (updatedSong && JSON.stringify(updatedSong) !== JSON.stringify(selectedSong)) {
+      if (updatedSong && updatedSong !== selectedSong) {
         setSelectedSong(updatedSong);
       }
     }
@@ -241,9 +243,14 @@ export default function Home() {
     });
   }, [songs, searchQuery, showFavoritesOnly, selectedArtist]);
 
-  const handleToggleFavorite = (songId: string) => {
-    toggleFavoriteMutation.mutate(songId);
-  };
+  const toggleFavorite = toggleFavoriteMutation.mutate;
+  const handleToggleFavorite = useCallback((songId: string) => {
+    toggleFavorite(songId);
+  }, [toggleFavorite]);
+
+  const handleSelectSong = useCallback((song: Song) => {
+    setSelectedSong(song);
+  }, []);
 
   const handleUpload = (file: File, title: string, artist?: string, audioFile?: File) => {
     uploadMutation.mutate({ file, title, artist, audioFile });
@@ -379,7 +386,7 @@ export default function Home() {
             <SongList
               songs={filteredSongs}
               activeSongId={selectedSong?.id || null}
-              onSelectSong={setSelectedSong}
+              onSelectSong={handleSelectSong}
               onToggleFavorite={handleToggleFavorite}
             />
           )}

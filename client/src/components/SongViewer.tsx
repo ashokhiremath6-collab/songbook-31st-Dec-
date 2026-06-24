@@ -457,9 +457,9 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
       setDocError("");
       setDocText("");
 
-      // Add cache-busting parameter to ensure fresh file is loaded
-      const cacheBustUrl = `${song.fileUrl}${song.fileUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
-      fetch(cacheBustUrl)
+      // File URLs are immutable (uuid-based object paths), so allow browser
+      // caching for instant re-opens instead of cache-busting every time.
+      fetch(song.fileUrl)
         .then((response) => {
           if (!response.ok) {
             throw new Error("Failed to fetch document");

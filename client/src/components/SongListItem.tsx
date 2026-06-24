@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Star } from "lucide-react";
 import type { Song } from "@shared/schema";
 
@@ -8,7 +9,7 @@ interface SongListItemProps {
   onToggleFavorite: (songId: string) => void;
 }
 
-export default function SongListItem({
+function SongListItem({
   song,
   isActive,
   onSelect,
@@ -47,3 +48,5 @@ export default function SongListItem({
     </button>
   );
 }
+
+export default memo(SongListItem);

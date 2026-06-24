@@ -423,7 +423,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const objectFile = await objectStorageService.getObjectEntityFile(
         req.path
       );
-      objectStorageService.downloadObject(objectFile, res);
+      // Uploaded files use immutable uuid-based paths, so cache aggressively
+      // (30 days) for instant re-opens of songs and audio.
+      objectStorageService.downloadObject(objectFile, res, 2592000);
     } catch (error) {
       console.error("Error accessing object:", error);
       if (error instanceof ObjectNotFoundError) {
