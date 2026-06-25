@@ -76,6 +76,11 @@ const isIOS = (): boolean => {
   );
 };
 
+// Tiny silent WAV used to unlock iOS audio output on the first user gesture,
+// so a later programmatic play() (e.g. queued while loading) isn't blocked.
+const SILENT_AUDIO_URI =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
 const getAudioContext = (): AudioContext => {
   const AudioContextClass =
     window.AudioContext || (window as any).webkitAudioContext;
@@ -170,6 +175,7 @@ export default function PitchShiftedAudio({
   const isManualStopRef = useRef(false); // Track if playback was manually stopped (pause)
   const currentTimeRef = useRef(0); // Track current time in a ref for reliable pause position
   const pendingPlayRef = useRef(false); // Queue play if user taps while audio is loading
+  const audioUnlockedRef = useRef(false); // iOS: has audio output been unlocked by a gesture
 
   const ensureAudioContext = useCallback(async () => {
     if (
@@ -656,22 +662,23 @@ export default function PitchShiftedAudio({
           }
         }
 
-        // Reuse existing audio element if same URL, otherwise create new one
+        // Reuse the existing (gesture-unlocked) audio element when possible -
+        // only its src needs updating. Creating a brand new element would lose
+        // the iOS unlock and require another user tap.
         const needsNewAudio = !html5AudioRef.current || currentAudioUrlRef.current !== audioUrl;
         
         if (needsNewAudio) {
-          // Stop any existing playback first
-          if (html5AudioRef.current) {
-            html5AudioRef.current.pause();
-            html5AudioRef.current.src = "";
+          // Reuse the unlocked element if we have one; otherwise create it.
+          let audio = html5AudioRef.current;
+          if (audio) {
+            audio.pause();
+          } else {
+            audio = new Audio();
+            audio.preload = "auto";
+            html5AudioRef.current = audio;
           }
-          
-          // Create audio element
-          const audio = new Audio();
           audio.volume = isMuted ? 0 : volume;
-          audio.preload = "auto";
           
-          html5AudioRef.current = audio;
           useHtml5Fallback.current = true;
           currentAudioUrlRef.current = audioUrl;
           
@@ -953,16 +960,33 @@ export default function PitchShiftedAudio({
   const togglePlayPause = useCallback(async () => {
     if (isTogglingRef.current) return;
 
-    // If audio is still loading, queue the play action - auto-plays when ready
-    if (isLoading) {
-      pendingPlayRef.current = !pendingPlayRef.current;
-      return;
-    }
-
-    if (isProcessing) return;
-
-    // Synchronously resume/create AudioContext within the user gesture (critical for mobile)
-    if (!isIOSDevice.current) {
+    // Unlock audio output within the user gesture FIRST (critical for mobile).
+    // This must run even when audio is still loading, otherwise the queued
+    // auto-play fires outside a gesture and stays muted.
+    if (isIOSDevice.current) {
+      // iOS: unlock the SAME audio element that playback will reuse, by playing
+      // a silent clip within this gesture. Reusing one unlocked element lets a
+      // later queued auto-play call play() without a fresh gesture.
+      if (!audioUnlockedRef.current) {
+        try {
+          if (!html5AudioRef.current) {
+            const audio = new Audio();
+            audio.preload = "auto";
+            html5AudioRef.current = audio;
+          }
+          const el = html5AudioRef.current;
+          el.src = SILENT_AUDIO_URI;
+          el.volume = 0;
+          currentAudioUrlRef.current = SILENT_AUDIO_URI;
+          el.play()
+            .then(() => {
+              audioUnlockedRef.current = true;
+              el.pause();
+            })
+            .catch(() => {});
+        } catch {}
+      }
+    } else {
       if (!audioContextRef.current || audioContextRef.current.state === "closed") {
         audioContextRef.current = getAudioContext();
       }
@@ -970,6 +994,14 @@ export default function PitchShiftedAudio({
         audioContextRef.current.resume().catch(console.error);
       }
     }
+
+    // If audio is still loading, queue the play action - auto-plays when ready
+    if (isLoading) {
+      pendingPlayRef.current = !pendingPlayRef.current;
+      return;
+    }
+
+    if (isProcessing) return;
 
     isTogglingRef.current = true;
 
