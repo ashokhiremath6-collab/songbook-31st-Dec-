@@ -61,7 +61,7 @@ function SongListItem({
       )}
       {song.tuning && (
         <span
-          className="flex-shrink-0 text-[11px] font-semibold leading-none text-purple-600 dark:text-purple-400 max-w-[80px] truncate"
+          className="flex-shrink-0 text-xs font-extrabold leading-none text-purple-700 dark:text-purple-300 max-w-[80px] truncate"
           data-testid={`badge-tuning-${song.id}`}
           title={`Special tuning: ${song.tuning}`}
         >
