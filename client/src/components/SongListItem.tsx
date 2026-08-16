@@ -56,7 +56,7 @@ function SongListItem({
           data-testid={`badge-guitar-${song.id}`}
           title={song.guitarType === "acoustic" ? "Acoustic guitar" : "Electric guitar"}
         >
-          {song.guitarType === "acoustic" ? "\u2731" : "\u26A1"}
+          {song.guitarType === "acoustic" ? "A" : "E"}
         </span>
       )}
       {song.tuning && (
