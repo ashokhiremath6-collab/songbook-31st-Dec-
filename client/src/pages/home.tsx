@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { Plus, Music, Star, List, User, X } from "lucide-react";
+import { Plus, Music, Star, List, User, X, Guitar } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,8 @@ export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
+  const [selectedGuitarType, setSelectedGuitarType] = useState<string | null>(null);
+  const [selectedTuning, setSelectedTuning] = useState<string | null>(null);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
 
   const { data: songs = [], isLoading } = useQuery<Song[]>({
@@ -231,6 +233,14 @@ export default function Home() {
     return Array.from(new Set(artists)).sort();
   }, [songs]);
 
+  // Get unique tunings for the filter dropdown
+  const uniqueTunings = useMemo(() => {
+    const tunings = songs
+      .map((song) => song.tuning)
+      .filter((tuning): tuning is string => !!tuning);
+    return Array.from(new Set(tunings)).sort();
+  }, [songs]);
+
   const filteredSongs = useMemo(() => {
     return songs.filter((song) => {
       const matchesSearch = song.title
@@ -239,9 +249,11 @@ export default function Home() {
         (song.artist?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false);
       const matchesFavorites = !showFavoritesOnly || song.isFavorite;
       const matchesArtist = !selectedArtist || song.artist === selectedArtist;
-      return matchesSearch && matchesFavorites && matchesArtist;
+      const matchesGuitarType = !selectedGuitarType || song.guitarType === selectedGuitarType;
+      const matchesTuning = !selectedTuning || song.tuning === selectedTuning;
+      return matchesSearch && matchesFavorites && matchesArtist && matchesGuitarType && matchesTuning;
     });
-  }, [songs, searchQuery, showFavoritesOnly, selectedArtist]);
+  }, [songs, searchQuery, showFavoritesOnly, selectedArtist, selectedGuitarType, selectedTuning]);
 
   const toggleFavorite = toggleFavoriteMutation.mutate;
   const handleToggleFavorite = useCallback((songId: string) => {
@@ -354,6 +366,67 @@ export default function Home() {
                   size="icon"
                   onClick={() => setSelectedArtist(null)}
                   data-testid="button-clear-artist-filter"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* Guitar Type Filter */}
+          <div className="mt-3 flex items-center gap-2">
+            <Select
+              value={selectedGuitarType || "all"}
+              onValueChange={(value) => setSelectedGuitarType(value === "all" ? null : value)}
+            >
+              <SelectTrigger className="w-full" data-testid="select-guitar-type-filter">
+                <Guitar className="h-4 w-4 mr-2 text-muted-foreground" />
+                <SelectValue placeholder="Guitar type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Guitar Types</SelectItem>
+                <SelectItem value="acoustic">Acoustic</SelectItem>
+                <SelectItem value="electric">Electric</SelectItem>
+              </SelectContent>
+            </Select>
+            {selectedGuitarType && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSelectedGuitarType(null)}
+                data-testid="button-clear-guitar-type-filter"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+
+          {/* Tuning Filter */}
+          {uniqueTunings.length > 0 && (
+            <div className="mt-3 flex items-center gap-2">
+              <Select
+                value={selectedTuning || "all"}
+                onValueChange={(value) => setSelectedTuning(value === "all" ? null : value)}
+              >
+                <SelectTrigger className="w-full" data-testid="select-tuning-filter">
+                  <Music className="h-4 w-4 mr-2 text-muted-foreground" />
+                  <SelectValue placeholder="Filter by tuning" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Tunings</SelectItem>
+                  {uniqueTunings.map((tuning) => (
+                    <SelectItem key={tuning} value={tuning}>
+                      {tuning}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedTuning && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSelectedTuning(null)}
+                  data-testid="button-clear-tuning-filter"
                 >
                   <X className="h-4 w-4" />
                 </Button>
