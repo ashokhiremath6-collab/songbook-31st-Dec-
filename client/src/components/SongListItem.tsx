@@ -48,24 +48,24 @@ function SongListItem({
 
       {song.guitarType && (
         <span
-          className={`flex-shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+          className={`flex-shrink-0 text-sm font-bold leading-none ${
             song.guitarType === "acoustic"
-              ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-              : "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+              ? "text-amber-600 dark:text-amber-400"
+              : "text-blue-600 dark:text-blue-400"
           }`}
           data-testid={`badge-guitar-${song.id}`}
-          title={song.guitarType === "acoustic" ? "Acoustic" : "Electric"}
+          title={song.guitarType === "acoustic" ? "Acoustic guitar" : "Electric guitar"}
         >
-          {song.guitarType === "acoustic" ? "AC" : "EL"}
+          {song.guitarType === "acoustic" ? "\u2731" : "\u26A1"}
         </span>
       )}
       {song.tuning && (
         <span
-          className="flex-shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 max-w-[80px] truncate"
+          className="flex-shrink-0 text-[11px] font-semibold leading-none text-purple-600 dark:text-purple-400 max-w-[80px] truncate"
           data-testid={`badge-tuning-${song.id}`}
-          title={`Tuning: ${song.tuning}`}
+          title={`Special tuning: ${song.tuning}`}
         >
-          {song.tuning}
+          {"\u266F"} {song.tuning}
         </span>
       )}
     </button>
