@@ -23,11 +23,47 @@ import type { Song } from "@shared/schema";
 export default function Home() {
   const { toast } = useToast();
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [selectedArtist, setSelectedArtist] = useState<string | null>(null);
-  const [selectedGuitarType, setSelectedGuitarType] = useState<string | null>(null);
-  const [selectedTuning, setSelectedTuning] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState(() => {
+    try { return localStorage.getItem("filter_searchQuery") ?? ""; } catch { return ""; }
+  });
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(() => {
+    try { return localStorage.getItem("filter_showFavoritesOnly") === "true"; } catch { return false; }
+  });
+  const [selectedArtist, setSelectedArtist] = useState<string | null>(() => {
+    try { return localStorage.getItem("filter_selectedArtist"); } catch { return null; }
+  });
+  const [selectedGuitarType, setSelectedGuitarType] = useState<string | null>(() => {
+    try { return localStorage.getItem("filter_selectedGuitarType"); } catch { return null; }
+  });
+  const [selectedTuning, setSelectedTuning] = useState<string | null>(() => {
+    try { return localStorage.getItem("filter_selectedTuning"); } catch { return null; }
+  });
+
+  // Persist filters to localStorage whenever they change
+  useEffect(() => {
+    try { localStorage.setItem("filter_searchQuery", searchQuery); } catch {}
+  }, [searchQuery]);
+  useEffect(() => {
+    try { localStorage.setItem("filter_showFavoritesOnly", String(showFavoritesOnly)); } catch {}
+  }, [showFavoritesOnly]);
+  useEffect(() => {
+    try {
+      if (selectedArtist === null) localStorage.removeItem("filter_selectedArtist");
+      else localStorage.setItem("filter_selectedArtist", selectedArtist);
+    } catch {}
+  }, [selectedArtist]);
+  useEffect(() => {
+    try {
+      if (selectedGuitarType === null) localStorage.removeItem("filter_selectedGuitarType");
+      else localStorage.setItem("filter_selectedGuitarType", selectedGuitarType);
+    } catch {}
+  }, [selectedGuitarType]);
+  useEffect(() => {
+    try {
+      if (selectedTuning === null) localStorage.removeItem("filter_selectedTuning");
+      else localStorage.setItem("filter_selectedTuning", selectedTuning);
+    } catch {}
+  }, [selectedTuning]);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
 
   const { data: songs = [], isLoading } = useQuery<Song[]>({
