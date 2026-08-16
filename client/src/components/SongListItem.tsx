@@ -45,6 +45,29 @@ function SongListItem({
           {song.title}
         </p>
       </div>
+
+      {song.guitarType && (
+        <span
+          className={`flex-shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+            song.guitarType === "acoustic"
+              ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+              : "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+          }`}
+          data-testid={`badge-guitar-${song.id}`}
+          title={song.guitarType === "acoustic" ? "Acoustic" : "Electric"}
+        >
+          {song.guitarType === "acoustic" ? "AC" : "EL"}
+        </span>
+      )}
+      {song.tuning && (
+        <span
+          className="flex-shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 max-w-[80px] truncate"
+          data-testid={`badge-tuning-${song.id}`}
+          title={`Tuning: ${song.tuning}`}
+        >
+          {song.tuning}
+        </span>
+      )}
     </button>
   );
 }

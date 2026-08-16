@@ -142,8 +142,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const updateSchema = z.object({
         title: z.string().min(1).optional(),
+        guitarType: z.enum(["acoustic", "electric"]).nullable().optional(),
+        tuning: z.string().trim().max(50).nullable().optional(),
       });
       const validatedData = updateSchema.parse(req.body);
+      // Normalize empty tuning to null (null = standard tuning)
+      if (validatedData.tuning !== undefined && !validatedData.tuning) {
+        validatedData.tuning = null;
+      }
       
       const song = await storage.updateSong(req.params.id, validatedData);
       if (!song) {

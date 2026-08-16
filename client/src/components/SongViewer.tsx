@@ -340,7 +340,50 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
     setIsEditingTitle(false);
     setEditedArtist(song.artist || "");
     setIsEditingArtist(false);
-  }, [song.id, song.title, song.artist]);
+    setEditedTuning(song.tuning || "");
+    setIsEditingTuning(false);
+  }, [song.id, song.title, song.artist, song.tuning]);
+
+  const [isEditingTuning, setIsEditingTuning] = useState(false);
+  const [editedTuning, setEditedTuning] = useState(song.tuning || "");
+
+  // Mutation for saving guitar type / tuning identifiers
+  const saveMetadataMutation = useMutation({
+    mutationFn: async (updates: { guitarType?: "acoustic" | "electric" | null; tuning?: string | null }) => {
+      const response = await apiRequest("PATCH", `/api/songs/${song.id}`, updates);
+      return response.json();
+    },
+    onSuccess: () => {
+      setIsEditingTuning(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/songs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/songs", song.id] });
+    },
+    onError: (error) => {
+      console.error("Failed to save song identifiers:", error);
+    }
+  });
+
+  // Cycle guitar type: unset -> acoustic -> electric -> unset
+  const cycleGuitarType = () => {
+    const current = song.guitarType;
+    const next = !current ? "acoustic" : current === "acoustic" ? "electric" : null;
+    saveMetadataMutation.mutate({ guitarType: next as "acoustic" | "electric" | null });
+  };
+
+  const handleSaveTuning = () => {
+    const trimmed = editedTuning.trim();
+    if ((trimmed || null) !== (song.tuning || null)) {
+      saveMetadataMutation.mutate({ tuning: trimmed || null });
+    } else {
+      setIsEditingTuning(false);
+      setEditedTuning(song.tuning || "");
+    }
+  };
+
+  const handleCancelTuningEdit = () => {
+    setIsEditingTuning(false);
+    setEditedTuning(song.tuning || "");
+  };
 
   // Mutation for saving title
   const saveTitleMutation = useMutation({
@@ -928,6 +971,56 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                     ) : (
                       <button onClick={() => setIsEditingArtist(true)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="button-edit-artist" title={song.artist ? "Edit artist" : "Add artist"}>
                         <User className="h-3 w-3" /><span>{song.artist || "Add artist"}</span><Pencil className="h-3 w-3 opacity-50" />
+                      </button>
+                    )}
+                  </div>
+                )}
+                {!isCompactMode && !isMobileDevice && (
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <button
+                      onClick={cycleGuitarType}
+                      disabled={saveMetadataMutation.isPending}
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded transition-colors ${
+                        song.guitarType === "acoustic"
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                          : song.guitarType === "electric"
+                          ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                      data-testid="button-guitar-type"
+                      title="Click to change: Acoustic / Electric / unset"
+                    >
+                      {song.guitarType === "acoustic" ? "Acoustic" : song.guitarType === "electric" ? "Electric" : "Guitar?"}
+                    </button>
+                    {isEditingTuning ? (
+                      <div className="flex items-center gap-1">
+                        <Input
+                          value={editedTuning}
+                          onChange={(e) => setEditedTuning(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSaveTuning();
+                            if (e.key === 'Escape') handleCancelTuningEdit();
+                          }}
+                          className="h-6 text-xs w-32"
+                          placeholder="e.g. Drop D"
+                          autoFocus
+                          data-testid="input-edit-tuning"
+                        />
+                        <Button size="icon" variant="ghost" onClick={handleSaveTuning} disabled={saveMetadataMutation.isPending} className="h-6 w-6" data-testid="button-save-tuning"><Save className="h-3 w-3" /></Button>
+                        <Button size="icon" variant="ghost" onClick={handleCancelTuningEdit} className="h-6 w-6" data-testid="button-cancel-tuning"><X className="h-3 w-3" /></Button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setIsEditingTuning(true)}
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded transition-colors ${
+                          song.tuning
+                            ? "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                        data-testid="button-edit-tuning"
+                        title={song.tuning ? `Special tuning: ${song.tuning} (click to edit)` : "Standard tuning (click to set a special tuning)"}
+                      >
+                        {song.tuning || "Standard"}
                       </button>
                     )}
                   </div>

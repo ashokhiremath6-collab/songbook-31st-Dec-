@@ -39,6 +39,8 @@ export const songs = pgTable("songs", {
   transpose: integer("transpose").notNull().default(0), // semitones to transpose audio (-12 to +12)
   fineTune: real("fine_tune").notNull().default(0), // fine-tune in semitones (e.g. -0.10 = -10 cents)
   textContent: text("text_content").default(sql`null`), // editable text content for DOCX files
+  guitarType: text("guitar_type").default(sql`null`), // "acoustic" | "electric" | null (unset)
+  tuning: text("tuning").default(sql`null`), // tuning label e.g. "Drop D"; null = standard tuning
   audioGain: real("audio_gain").notNull().default(1.3), // per-song audio gain (0.5-2.0, default 1.3)
 });
 

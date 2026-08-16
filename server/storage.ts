@@ -56,6 +56,8 @@ export class MemStorage implements IStorage {
       fineTune: insertSong.fineTune ?? 0,
       textContent: insertSong.textContent ?? null,
       audioGain: insertSong.audioGain ?? 1.3,
+      guitarType: insertSong.guitarType ?? null,
+      tuning: insertSong.tuning ?? null,
     };
     this.songs.set(id, song);
     return song;
