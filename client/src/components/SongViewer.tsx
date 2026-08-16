@@ -1203,6 +1203,56 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
+              <div className="h-5 w-px bg-border" />
+              {/* Guitar type and tuning controls */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  onClick={cycleGuitarType}
+                  disabled={saveMetadataMutation.isPending}
+                  className={`text-xs font-semibold px-2 py-1 rounded transition-colors ${
+                    song.guitarType === "acoustic"
+                      ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                      : song.guitarType === "electric"
+                      ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                  data-testid="button-guitar-type-mobile"
+                  title="Tap to change: Acoustic / Electric / unset"
+                >
+                  {song.guitarType === "acoustic" ? "Acoustic" : song.guitarType === "electric" ? "Electric" : "Guitar?"}
+                </button>
+                {isEditingTuning ? (
+                  <div className="flex items-center gap-1">
+                    <Input
+                      value={editedTuning}
+                      onChange={(e) => setEditedTuning(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveTuning();
+                        if (e.key === 'Escape') handleCancelTuningEdit();
+                      }}
+                      className="h-7 text-xs w-28"
+                      placeholder="e.g. Drop D"
+                      autoFocus
+                      data-testid="input-edit-tuning-mobile"
+                    />
+                    <Button size="icon" variant="ghost" onClick={handleSaveTuning} disabled={saveMetadataMutation.isPending} className="h-7 w-7" data-testid="button-save-tuning-mobile"><Save className="h-3 w-3" /></Button>
+                    <Button size="icon" variant="ghost" onClick={handleCancelTuningEdit} className="h-7 w-7" data-testid="button-cancel-tuning-mobile"><X className="h-3 w-3" /></Button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setIsEditingTuning(true)}
+                    className={`text-xs font-semibold px-2 py-1 rounded transition-colors ${
+                      song.tuning
+                        ? "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                    data-testid="button-edit-tuning-mobile"
+                    title={song.tuning ? `Tuning: ${song.tuning} (tap to edit)` : "Standard tuning (tap to set)"}
+                  >
+                    {song.tuning || "Standard"}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1528,6 +1578,56 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
                   <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => onDelete(song.id)} className="bg-destructive text-destructive-foreground hover-elevate active-elevate-2">Delete</AlertDialogAction></AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
+            </div>
+            <div className="h-5 w-px bg-border" />
+            {/* Guitar type and tuning controls */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={cycleGuitarType}
+                disabled={saveMetadataMutation.isPending}
+                className={`text-xs font-semibold px-2 py-1 rounded transition-colors ${
+                  song.guitarType === "acoustic"
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                    : song.guitarType === "electric"
+                    ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                    : "bg-muted text-muted-foreground"
+                }`}
+                data-testid="button-guitar-type-mobile-pdf"
+                title="Tap to change: Acoustic / Electric / unset"
+              >
+                {song.guitarType === "acoustic" ? "Acoustic" : song.guitarType === "electric" ? "Electric" : "Guitar?"}
+              </button>
+              {isEditingTuning ? (
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={editedTuning}
+                    onChange={(e) => setEditedTuning(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSaveTuning();
+                      if (e.key === 'Escape') handleCancelTuningEdit();
+                    }}
+                    className="h-7 text-xs w-28"
+                    placeholder="e.g. Drop D"
+                    autoFocus
+                    data-testid="input-edit-tuning-mobile-pdf"
+                  />
+                  <Button size="icon" variant="ghost" onClick={handleSaveTuning} disabled={saveMetadataMutation.isPending} className="h-7 w-7" data-testid="button-save-tuning-mobile-pdf"><Save className="h-3 w-3" /></Button>
+                  <Button size="icon" variant="ghost" onClick={handleCancelTuningEdit} className="h-7 w-7" data-testid="button-cancel-tuning-mobile-pdf"><X className="h-3 w-3" /></Button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setIsEditingTuning(true)}
+                  className={`text-xs font-semibold px-2 py-1 rounded transition-colors ${
+                    song.tuning
+                      ? "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                  data-testid="button-edit-tuning-mobile-pdf"
+                  title={song.tuning ? `Tuning: ${song.tuning} (tap to edit)` : "Standard tuning (tap to set)"}
+                >
+                  {song.tuning || "Standard"}
+                </button>
+              )}
             </div>
           </div>
         )}
