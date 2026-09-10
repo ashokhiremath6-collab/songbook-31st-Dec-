@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from "react";
 import { Plus, Music, Star, List, User, X } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import SongList from "@/components/SongList";
-import SongViewer from "@/components/SongViewer";
 import SearchBar from "@/components/SearchBar";
 import UploadDialog from "@/components/UploadDialog";
 import EmptyState from "@/components/EmptyState";
@@ -19,6 +18,8 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { Song } from "@shared/schema";
+
+const SongViewer = lazy(() => import("@/components/SongViewer"));
 
 export default function Home() {
   const { toast } = useToast();
@@ -430,12 +431,19 @@ export default function Home() {
       {/* Main Content - full width on mobile when song is selected */}
       <div className="flex-1 overflow-hidden">
         {selectedSong ? (
-          <SongViewer 
-            song={selectedSong} 
-            onDelete={handleDelete}
-            onToggleFavorite={handleToggleFavorite}
-            onBack={() => setSelectedSong(null)}
-          />
+          <Suspense fallback={
+            <div className="flex h-full flex-col items-center justify-center gap-4" role="status">
+              <p className="text-muted-foreground">Opening song...</p>
+              <Button variant="outline" onClick={() => setSelectedSong(null)}>Back to songs</Button>
+            </div>
+          }>
+            <SongViewer
+              song={selectedSong}
+              onDelete={handleDelete}
+              onToggleFavorite={handleToggleFavorite}
+              onBack={() => setSelectedSong(null)}
+            />
+          </Suspense>
         ) : songs.length === 0 ? (
           <EmptyState onAddSong={() => setUploadDialogOpen(true)} />
         ) : (

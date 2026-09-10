@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from "react";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Download, Maximize2, Trash2, ArrowLeft, Type, Maximize, Star, Play, Pause, Plus, Minus, RotateCcw, Space, Pencil, Save, X, Music, Upload, Loader2, User, Settings, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,12 +20,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Song, DeviceType, DisplayPreferences } from "@shared/schema";
 import { detectDeviceType, getDeviceLabel } from "@/lib/deviceDetection";
-import mammoth from "mammoth";
-import PitchShiftedAudio from "./PitchShiftedAudio";
-import "react-pdf/dist/Page/AnnotationLayer.css";
-import "react-pdf/dist/Page/TextLayer.css";
-
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+const PitchShiftedAudio = lazy(() => import("./PitchShiftedAudio"));
+const PdfSheet = lazy(() => import("./PdfSheet"));
 
 // Comprehensive chord pattern that handles complex jazz chords
 // Matches: A, Am, A7, Am7, Amaj7, Am7b5, Bm7flat5, C7M, Dm9, G#dim7, Bb/F, Cmaj7#11, etc.
@@ -509,13 +504,14 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
           }
           return response.arrayBuffer();
         })
-        .then((arrayBuffer) => {
+        .then(async (arrayBuffer) => {
           const bytes = new Uint8Array(arrayBuffer);
           if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
             throw new Error(
               "Invalid Word document format. Please ensure you uploaded a valid .docx file."
             );
           }
+          const { default: mammoth } = await import("mammoth");
           return mammoth.extractRawText({ arrayBuffer });
         })
         .then((result) => {
@@ -859,6 +855,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               className="hidden"
               data-testid="input-replace-backing-track"
             />
+            <Suspense fallback={<div className="px-4 py-3 border-b text-muted-foreground" role="status">Loading audio controls...</div>}>
             <PitchShiftedAudio
               src={song.audioFileUrl}
               transpose={transpose}
@@ -878,6 +875,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
               isRemovingAudio={removeBackingTrackMutation.isPending}
               isMobile={isMobileDevice}
             />
+            </Suspense>
           </>
         ) : (
           <div className="px-4 py-3 border-b border-border bg-muted/30">
@@ -1408,6 +1406,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             className="hidden"
             data-testid="input-replace-backing-track-pdf"
           />
+          <Suspense fallback={<div className="px-4 py-3 border-b text-muted-foreground" role="status">Loading audio controls...</div>}>
           <PitchShiftedAudio
             src={song.audioFileUrl}
             transpose={transpose}
@@ -1427,6 +1426,7 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
             isRemovingAudio={removeBackingTrackMutation.isPending}
             isMobile={isMobileDevice}
           />
+          </Suspense>
         </>
       ) : (
         <div className="px-4 py-3 border-b border-border bg-muted/30">
@@ -1635,27 +1635,14 @@ export default function SongViewer({ song, onDelete, onToggleFavorite, onBack }:
 
       <div ref={contentRef} className="flex-1 overflow-auto bg-muted/30 flex items-start justify-center p-6">
         <div className="bg-white shadow-lg">
-          <Document
+          <Suspense fallback={<div className="w-[600px] h-[800px] flex items-center justify-center" role="status"><p className="text-muted-foreground">Loading PDF...</p></div>}>
+          <PdfSheet
             file={`${song.fileUrl}${song.fileUrl.includes('?') ? '&' : '?'}t=${song.id}`}
             onLoadSuccess={onDocumentLoadSuccess}
-            loading={
-              <div className="w-[600px] h-[800px] flex items-center justify-center">
-                <p className="text-muted-foreground">Loading PDF...</p>
-              </div>
-            }
-            error={
-              <div className="w-[600px] h-[800px] flex items-center justify-center">
-                <p className="text-destructive">Failed to load PDF</p>
-              </div>
-            }
-          >
-            <Page
-              pageNumber={pageNumber}
-              scale={scale}
-              renderTextLayer={true}
-              renderAnnotationLayer={true}
-            />
-          </Document>
+            pageNumber={pageNumber}
+            scale={scale}
+          />
+          </Suspense>
         </div>
       </div>
 

@@ -1,0 +1,1 @@
+- [Opening-speed tradeoff](opening-speed.md) — reduce startup downloads without changing backing-track readiness or data freshness.
