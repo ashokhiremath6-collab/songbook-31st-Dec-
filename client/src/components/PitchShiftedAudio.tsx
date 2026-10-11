@@ -177,7 +177,7 @@ export default function PitchShiftedAudio({
   const pendingPlayRef = useRef(false); // Queue play if user taps while audio is loading
   const audioUnlockedRef = useRef(false); // iOS: has audio output been unlocked by a gesture
 
-  const ensureAudioContext = useCallback(async () => {
+  const ensureAudioContext = useCallback(async (resumeForPlayback = true) => {
     if (
       !audioContextRef.current ||
       audioContextRef.current.state === "closed"
@@ -185,7 +185,7 @@ export default function PitchShiftedAudio({
       audioContextRef.current = getAudioContext();
     }
 
-    if (audioContextRef.current.state === "suspended") {
+    if (resumeForPlayback && audioContextRef.current.state === "suspended") {
       try {
         await audioContextRef.current.resume();
       } catch (err) {
@@ -461,7 +461,9 @@ export default function PitchShiftedAudio({
       console.log("[Audio] Loading audio from:", src, "iOS:", isIOSDevice.current);
 
       try {
-        const ctx = await ensureAudioContext();
+        // Loading/decoding works while suspended. Awaiting resume here can hang
+        // until a user gesture, especially when this component is lazy-loaded.
+        const ctx = await ensureAudioContext(false);
         console.log("[Audio] Got AudioContext, state:", ctx.state);
 
         // Check if we already have this audio decoded (avoids re-fetching on navigation back)
