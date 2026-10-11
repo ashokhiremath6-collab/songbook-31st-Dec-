@@ -143,6 +143,7 @@ export default function PitchShiftedAudio({
   const effectiveSemitones = transpose + fineTune;
   const { toast } = useToast();
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playQueued, setPlayQueued] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -174,8 +175,8 @@ export default function PitchShiftedAudio({
   const isSeekingRef = useRef(false); // Prevent progress updates while seeking
   const isManualStopRef = useRef(false); // Track if playback was manually stopped (pause)
   const currentTimeRef = useRef(0); // Track current time in a ref for reliable pause position
-  const pendingPlayRef = useRef(false); // Queue play if user taps while audio is loading
   const audioUnlockedRef = useRef(false); // iOS: has audio output been unlocked by a gesture
+  const audioUnlockPromiseRef = useRef<Promise<void> | null>(null);
 
   const ensureAudioContext = useCallback(async (resumeForPlayback = true) => {
     if (
@@ -537,7 +538,9 @@ export default function PitchShiftedAudio({
       }
       useHtml5Fallback.current = false;
       // Clear any queued play intent so it doesn't leak to the next song
-      pendingPlayRef.current = false;
+      setPlayQueued(false);
+      audioUnlockedRef.current = false;
+      audioUnlockPromiseRef.current = null;
     };
   }, [src, ensureAudioContext]);
 
@@ -623,6 +626,9 @@ export default function PitchShiftedAudio({
       
       try {
         console.log("[Audio iOS] Starting playback, pitch:", effectiveSemitones, "offset:", offset);
+        // Finish the gesture unlock before replacing its silent source. Otherwise
+        // its delayed pause callback can pause the real track after the first tap.
+        await audioUnlockPromiseRef.current;
         
         let audioUrl: string;
         
@@ -907,15 +913,20 @@ export default function PitchShiftedAudio({
   useEffect(() => {
     if (
       !isLoading &&
-      pendingPlayRef.current &&
+      playQueued &&
       !isPlaying &&
       !isProcessing &&
-      !isTogglingRef.current
+      !isTogglingRef.current &&
+      !error &&
+      originalBufferRef.current
     ) {
-      pendingPlayRef.current = false;
-      void startPlayback(0);
+      setPlayQueued(false);
+      isTogglingRef.current = true;
+      void startPlayback(pauseOffsetRef.current).finally(() => {
+        isTogglingRef.current = false;
+      });
     }
-  }, [isLoading, isPlaying, isProcessing, startPlayback]);
+  }, [isLoading, isPlaying, isProcessing, playQueued, error, startPlayback]);
 
   const stopPlayback = useCallback((forSeeking: boolean = false) => {
     // Mark as manual stop so onended handler knows to preserve position
@@ -969,7 +980,7 @@ export default function PitchShiftedAudio({
       // iOS: unlock the SAME audio element that playback will reuse, by playing
       // a silent clip within this gesture. Reusing one unlocked element lets a
       // later queued auto-play call play() without a fresh gesture.
-      if (!audioUnlockedRef.current) {
+      if (!audioUnlockedRef.current && !audioUnlockPromiseRef.current) {
         try {
           if (!html5AudioRef.current) {
             const audio = new Audio();
@@ -980,12 +991,14 @@ export default function PitchShiftedAudio({
           el.src = SILENT_AUDIO_URI;
           el.volume = 0;
           currentAudioUrlRef.current = SILENT_AUDIO_URI;
-          el.play()
+          audioUnlockPromiseRef.current = el.play()
             .then(() => {
-              audioUnlockedRef.current = true;
               el.pause();
+              if (html5AudioRef.current === el) audioUnlockedRef.current = true;
             })
-            .catch(() => {});
+            .catch(() => {
+              audioUnlockPromiseRef.current = null;
+            });
         } catch {}
       }
     } else {
@@ -998,12 +1011,10 @@ export default function PitchShiftedAudio({
     }
 
     // If audio is still loading, queue the play action - auto-plays when ready
-    if (isLoading) {
-      pendingPlayRef.current = !pendingPlayRef.current;
+    if (isLoading || isProcessing) {
+      setPlayQueued(true);
       return;
     }
-
-    if (isProcessing) return;
 
     isTogglingRef.current = true;
 
@@ -1411,7 +1422,8 @@ export default function PitchShiftedAudio({
           size="icon"
           variant="outline"
           onClick={togglePlayPause}
-          disabled={isProcessing}
+          aria-label={isPlaying ? "Pause backing track" : playQueued ? "Playback queued" : "Play backing track"}
+          title={playQueued ? "Will play automatically when ready" : isPlaying ? "Pause" : "Play"}
           data-testid="button-audio-play"
           className="flex-shrink-0"
         >
@@ -1425,6 +1437,11 @@ export default function PitchShiftedAudio({
             <Play className="h-4 w-4" />
           )}
         </Button>
+        {playQueued && !error && (
+          <span className="text-xs text-muted-foreground" role="status">
+            Preparing track — will play automatically
+          </span>
+        )}
 
         <div className={`flex items-center gap-1 text-muted-foreground ${isMobile ? 'text-xs min-w-[60px]' : 'text-sm min-w-[80px]'}`}>
           <span>{formatTime(currentTime)}</span>
