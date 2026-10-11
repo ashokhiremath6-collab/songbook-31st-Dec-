@@ -19,3 +19,9 @@ The track should play with one click.
 **Why:** The user explicitly requires this behavior.
 
 **How to apply:** A Play press while loading or processing must queue playback, not require another press when ready. Keep mobile gesture unlocking in that first press.
+
+For iPhone playback, call the real media element's play method within the tap whenever the original or processed track is already available; do not first await a silent clip or buffering event.
+
+**Why:** The user reported the published iPhone app ignoring repeated Play presses and starting when exiting. Prior Chromium mobile-emulation checks passed and did not establish physical Safari behavior. The silent unlock file also had zero audio samples.
+
+**How to apply:** Preserve synchronous playback requests for ready tracks, use actual audio samples for any preparation unlock, bound waits, and invalidate pending playback on song exit. Never report mobile emulation as verification on an actual iPhone.

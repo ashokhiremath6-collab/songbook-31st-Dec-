@@ -78,8 +78,35 @@ const isIOS = (): boolean => {
 
 // Tiny silent WAV used to unlock iOS audio output on the first user gesture,
 // so a later programmatic play() (e.g. queued while loading) isn't blocked.
-const SILENT_AUDIO_URI =
-  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+const SILENT_AUDIO_URI = (() => {
+  // A real 100ms WAV. The previous header-only file had zero audio samples,
+  // which can leave Safari's play() promise pending indefinitely.
+  const bytes = new Uint8Array(844);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string) =>
+    value.split("").forEach((char, i) => { bytes[offset + i] = char.charCodeAt(0); });
+  text(0, "RIFF"); view.setUint32(4, 836, true); text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true); view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true); text(36, "data"); view.setUint32(40, 800, true);
+  bytes.fill(128, 44);
+  return `data:audio/wav;base64,${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""))}`;
+})();
+
+async function waitForPlayback(play: Promise<void>, timeoutMs = 10000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      play,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Playback did not start. Tap Play to retry.")), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const getAudioContext = (): AudioContext => {
   const AudioContextClass =
@@ -177,6 +204,7 @@ export default function PitchShiftedAudio({
   const currentTimeRef = useRef(0); // Track current time in a ref for reliable pause position
   const audioUnlockedRef = useRef(false); // iOS: has audio output been unlocked by a gesture
   const audioUnlockPromiseRef = useRef<Promise<void> | null>(null);
+  const playbackGenerationRef = useRef(0);
 
   const ensureAudioContext = useCallback(async (resumeForPlayback = true) => {
     if (
@@ -522,6 +550,7 @@ export default function PitchShiftedAudio({
 
     return () => {
       cancelled = true;
+      playbackGenerationRef.current++;
       if (sourceNodeRef.current) {
         try {
           sourceNodeRef.current.stop();
@@ -621,6 +650,8 @@ export default function PitchShiftedAudio({
   
   const startPlaybackIOS = useCallback(
     async (offset: number = 0) => {
+      const generation = playbackGenerationRef.current;
+      const isCurrent = () => generation === playbackGenerationRef.current;
       // Clear any previous error when attempting to play
       setError(null);
       
@@ -628,7 +659,8 @@ export default function PitchShiftedAudio({
         console.log("[Audio iOS] Starting playback, pitch:", effectiveSemitones, "offset:", offset);
         // Finish the gesture unlock before replacing its silent source. Otherwise
         // its delayed pause callback can pause the real track after the first tap.
-        await audioUnlockPromiseRef.current;
+        if (audioUnlockPromiseRef.current) await audioUnlockPromiseRef.current;
+        if (!isCurrent()) return;
         
         let audioUrl: string;
         
@@ -660,6 +692,7 @@ export default function PitchShiftedAudio({
             }
 
             const buffer = await processAudioWithPitchShift(originalBuffer, effectiveSemitones, tempo);
+            if (!isCurrent()) return;
             const mp3Blob = audioBufferToMp3(buffer);
             audioUrl = URL.createObjectURL(mp3Blob);
             
@@ -700,21 +733,12 @@ export default function PitchShiftedAudio({
             onPause?.();
           };
 
-          // Set source and wait for ready (~1 second buffer for live performance preparation)
+          // Call play in the original tap, without waiting for canplaythrough.
+          // Safari loses the user gesture when we await buffering first.
           audio.src = audioUrl;
-          
-          await new Promise<void>((resolve, reject) => {
-            const timeout = setTimeout(() => resolve(), 2000); // Max 2 second wait
-            audio.oncanplaythrough = () => {
-              clearTimeout(timeout);
-              resolve();
-            };
-            audio.onerror = () => {
-              clearTimeout(timeout);
-              reject(new Error("Failed to load audio"));
-            };
-            audio.load();
-          });
+          audio.onloadedmetadata = () => {
+            if (isCurrent() && Number.isFinite(audio.duration)) setDuration(audio.duration);
+          };
 
           // Update duration
           if (audio.duration && isFinite(audio.duration)) {
@@ -736,7 +760,11 @@ export default function PitchShiftedAudio({
           audio.currentTime = offset;
         }
 
-        await audio.play();
+        await waitForPlayback(audio.play());
+        if (!isCurrent()) {
+          audio.pause();
+          return;
+        }
         console.log("[Audio iOS] HTML5 Audio playing");
         
         // Initialize currentTimeRef to the starting offset
@@ -760,6 +788,10 @@ export default function PitchShiftedAudio({
         animationFrameRef.current = requestAnimationFrame(updateHtml5Progress);
 
       } catch (err) {
+        if (!isCurrent()) return;
+        html5AudioRef.current?.pause();
+        audioUnlockedRef.current = false;
+        audioUnlockPromiseRef.current = null;
         console.error("[Audio iOS] Error:", err);
         setIsProcessing(false);
         const msg = err instanceof Error ? err.message : String(err);
@@ -972,6 +1004,28 @@ export default function PitchShiftedAudio({
 
   const togglePlayPause = useCallback(async () => {
     if (isTogglingRef.current) return;
+    if (isPlaying) {
+      stopPlayback();
+      return;
+    }
+
+    // Original and cached iPhone tracks can play in this exact user gesture.
+    // They do not need the full Web Audio download/decode or a silent unlock.
+    const tempo = playbackSpeed ?? 1;
+    const iosReady = isIOSDevice.current && (
+      (effectiveSemitones === 0 && tempo === 1) ||
+      iosMp3BlobCache.has(`${src}_${effectiveSemitones}_${tempo.toFixed(1)}`)
+    );
+    if (iosReady) {
+      setPlayQueued(false);
+      isTogglingRef.current = true;
+      try {
+        await startPlayback(pauseOffsetRef.current);
+      } finally {
+        isTogglingRef.current = false;
+      }
+      return;
+    }
 
     // Unlock audio output within the user gesture FIRST (critical for mobile).
     // This must run even when audio is still loading, otherwise the queued
@@ -991,13 +1045,14 @@ export default function PitchShiftedAudio({
           el.src = SILENT_AUDIO_URI;
           el.volume = 0;
           currentAudioUrlRef.current = SILENT_AUDIO_URI;
-          audioUnlockPromiseRef.current = el.play()
+          const generation = playbackGenerationRef.current;
+          audioUnlockPromiseRef.current = waitForPlayback(el.play(), 2000)
             .then(() => {
               el.pause();
-              if (html5AudioRef.current === el) audioUnlockedRef.current = true;
+              if (generation === playbackGenerationRef.current && html5AudioRef.current === el) audioUnlockedRef.current = true;
             })
             .catch(() => {
-              audioUnlockPromiseRef.current = null;
+              if (generation === playbackGenerationRef.current) audioUnlockPromiseRef.current = null;
             });
         } catch {}
       }
@@ -1029,7 +1084,7 @@ export default function PitchShiftedAudio({
         isTogglingRef.current = false;
       }, 100);
     }
-  }, [isPlaying, isLoading, isProcessing, startPlayback, stopPlayback]);
+  }, [isPlaying, isLoading, isProcessing, startPlayback, stopPlayback, src, effectiveSemitones, playbackSpeed]);
 
   // Visual update only during drag - no playback changes
   const handleSeekChange = useCallback(
@@ -1427,12 +1482,12 @@ export default function PitchShiftedAudio({
           data-testid="button-audio-play"
           className="flex-shrink-0"
         >
-          {isProcessing ? (
+          {isPlaying ? (
+            <Pause className="h-4 w-4" />
+          ) : isProcessing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin opacity-50" />
-          ) : isPlaying ? (
-            <Pause className="h-4 w-4" />
           ) : (
             <Play className="h-4 w-4" />
           )}
