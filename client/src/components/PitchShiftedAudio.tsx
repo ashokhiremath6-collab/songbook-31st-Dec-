@@ -818,8 +818,9 @@ export default function PitchShiftedAudio({
 
       try {
         console.log("[Audio] Starting playback, pitch:", effectiveSemitones, "offset:", offset);
-        
+        const generation = playbackGenerationRef.current;
         const ctx = await ensureAudioContext();
+        if (generation !== playbackGenerationRef.current) return;
         console.log("[Audio] AudioContext state:", ctx.state, "sampleRate:", ctx.sampleRate);
         
         if (ctx.state === "suspended") {
@@ -842,6 +843,7 @@ export default function PitchShiftedAudio({
         // Tempo change via SoundTouch preserves pitch (time stretching)
         const tempo = playbackSpeed ?? 1.0;
         const buffer = await processAudioWithPitchShift(originalBuffer, effectiveSemitones, tempo);
+        if (generation !== playbackGenerationRef.current) return;
         console.log("[Audio] Processed buffer ready:", buffer.duration, "sec (tempo:", tempo, ")");
 
         if (sourceNodeRef.current) {

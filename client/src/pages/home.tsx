@@ -15,6 +15,7 @@ import SearchBar from "@/components/SearchBar";
 import UploadDialog from "@/components/UploadDialog";
 import EmptyState from "@/components/EmptyState";
 import ThemeToggle from "@/components/ThemeToggle";
+import BackingTracks from "@/components/BackingTracks";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { Song } from "@shared/schema";
@@ -24,6 +25,7 @@ const SongViewer = lazy(() => import("@/components/SongViewer"));
 export default function Home() {
   const { toast } = useToast();
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
+  const [section, setSection] = useState<"songs" | "backing">("songs");
   const [searchQuery, setSearchQuery] = useState(() => {
     try { return localStorage.getItem("filter_searchQuery") ?? ""; } catch { return ""; }
   });
@@ -293,7 +295,20 @@ export default function Home() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen flex-col overflow-hidden bg-background">
+      <nav aria-label="Songbook sections" className="flex shrink-0 gap-2 border-b bg-card px-4 py-2">
+        <Button variant={section === "songs" ? "default" : "outline"} aria-current={section === "songs" ? "page" : undefined} onClick={() => setSection("songs")} data-testid="nav-songs">
+          Songs
+        </Button>
+        <Button variant={section === "backing" ? "default" : "outline"} aria-current={section === "backing" ? "page" : undefined} onClick={() => {
+          setSelectedSong(null);
+          setSection("backing");
+        }} data-testid="nav-backing-tracks">
+          Backing Tracks
+        </Button>
+      </nav>
+      <div className="flex min-h-0 flex-1">
+      {section === "backing" ? <BackingTracks /> : <>
       {/* Sidebar - hidden when song is selected */}
       <div className={`w-80 flex flex-col border-r border-sidebar-border bg-sidebar ${
         selectedSong ? "hidden" : "flex"
@@ -458,6 +473,8 @@ export default function Home() {
         )}
       </div>
 
+      </>}
+      </div>
       {/* Upload Dialog */}
       <UploadDialog
         open={uploadDialogOpen}
